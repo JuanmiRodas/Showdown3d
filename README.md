@@ -73,7 +73,7 @@ git clone --depth 1 https://github.com/Pokemon-3D-api/assets ../pokemon-3d-asset
 npm run make-pack -- --src ../pokemon-3d-assets --out showdown3d-pack.zip         # ~835 MB, 1,275 models
 ```
 
-Options: `--only-animated` (≈240 models, much smaller), `--no-shiny`.
+Options: `--only-animated` (240 models, still ~760 MB: animated files are the big ones), `--no-shiny`.
 Copy the zip to the phone, then in the app: **Play → Import pack (.zip)…**.
 
 ## Not yet verified
