@@ -57,10 +57,14 @@ class JsBridge(private val activity: MainActivity, private val web: WebView) {
     }
 
     @JavascriptInterface
-    fun importAssetPackZip() = activity.runOnUiThread { activity.pickPackZip() }
+    fun importAssetPackZip() {
+        activity.runOnUiThread { activity.pickPackZip() }
+    }
 
     @JavascriptInterface
-    fun verifyAssetPack() = thread { activity.packs.verifyInstalled() }
+    fun verifyAssetPack() {
+        thread { activity.packs.verifyInstalled() }
+    }
 
     private fun reply(id: String, body: String) {
         val js = "window.__ps3dHttpCallback(${JSONObject.quote(id)}, ${JSONObject.quote(body)})"

@@ -129,15 +129,14 @@ class AssetPackManager(
                 val staging = File(packDir.parentFile, "pack-staging").apply { deleteRecursively(); mkdirs() }
                 ctx.contentResolver.openInputStream(uri)!!.use { raw ->
                     ZipInputStream(raw.buffered()).use { zip ->
-                        var e = zip.nextEntry
-                        while (e != null) {
-                            if (!e.isDirectory) {
-                                require(!e.name.contains("..")) { "unsafe zip entry ${e.name}" }
-                                val f = File(staging, e.name).apply { parentFile?.mkdirs() }
-                                FileOutputStream(f).use { zip.copyTo(it) }
-                                progress("import", 0, 0, e.name)
-                            }
-                            e = zip.nextEntry
+                        while (true) {
+                            val entry = zip.nextEntry ?: break
+                            if (entry.isDirectory) continue
+                            val name = entry.name
+                            require(!name.contains("..")) { "unsafe zip entry $name" }
+                            val f = File(staging, name).apply { parentFile?.mkdirs() }
+                            FileOutputStream(f).use { zip.copyTo(it) }
+                            progress("import", 0, 0, name)
                         }
                     }
                 }

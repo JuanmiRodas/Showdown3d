@@ -1,0 +1,60 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install JS dependencies
+        run: npm ci
+
+      - name: Build web bundle and run tests
+        run: npm test
+
+      - name: Copy web bundle into the Android app
+        run: node tools/copy-web-to-android.mjs
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: showdown3d-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+
+      - name: Publish rolling pre-release (main only)
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk showdown3d-debug.apk
+          gh release delete latest-debug --yes --cleanup-tag || true
+          gh release create latest-debug showdown3d-debug.apk \
+            --prerelease --title "Latest debug build" \
+            --notes "Debug APK built from ${GITHUB_SHA}. Install on Android (allow installs from unknown sources)."
