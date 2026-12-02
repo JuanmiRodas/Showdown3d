@@ -1,0 +1,109 @@
+/**
+ * Touch-target minimums.
+ *
+ * Loaded last, and deliberately `!important`: this is an accessibility floor,
+ * not a style preference. Surface files set explicit heights tuned for dense
+ * desktop layouts, several at higher specificity than a bare class, and none
+ * of them should be able to shrink a control below a usable tap size on a
+ * touch device. Scoped to coarse pointers so desktop density is untouched.
+ */
+
+@media (pointer: coarse) {
+  button,
+  a[href],
+  [role='button'],
+  [role='option'],
+  [role='tab'],
+  input:not([type='range']),
+  select,
+  summary {
+    min-block-size: 40px !important;
+  }
+
+  .icon-button,
+  .pane-icon-button,
+  .notification-button,
+  .user-trigger,
+  .transport-play,
+  .replay-transport button {
+    min-inline-size: 40px !important;
+    min-block-size: 40px !important;
+  }
+
+  /* Inline links inside prose keep their flow, but get vertical padding so
+     the tap area reaches the minimum without shifting the text. */
+  p a[href],
+  small a[href],
+  li a[href] {
+    display: inline-block;
+    min-block-size: auto !important;
+    padding-block: 10px;
+  }
+
+  .command-bar input,
+  .pane-search input,
+  .server-form span input,
+  .chat-entry input,
+  .account-form input {
+    min-block-size: 40px !important;
+  }
+
+  /* Surface files set explicit heights for desktop density; on touch the
+     minimum wins. */
+  .primary-action,
+  .secondary-action,
+  .danger-action,
+  .format-trigger,
+  .new-team-button,
+  .stage-actions .primary-action,
+  .stage-heading .primary-action,
+  .segmented-control button {
+    min-block-size: 44px !important;
+  }
+}
+html[data-reduce-motion='true'] *,
+html[data-reduce-motion='true'] *::before,
+html[data-reduce-motion='true'] *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* A full touch target around the switch's compact, recognizable track. */
+@media (pointer: coarse) {
+  .switch-root {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    background: transparent;
+  }
+  .settings-section .switch-root,
+  .battle-info-panel .switch-root,
+  .switch-root[data-state='checked'],
+  .settings-section .switch-root[data-state='checked'],
+  .battle-info-panel .switch-root[data-state='checked'] {
+    background: transparent;
+  }
+  .switch-root::before {
+    content: '';
+    position: absolute;
+    width: 40px;
+    height: 22px;
+    left: 2px;
+    top: 50%;
+    transform: translateY(-50%);
+    border-radius: 999px;
+    background: var(--arena-track);
+    transition: background var(--arena-fast) ease;
+  }
+  .switch-root[data-state='checked']::before {
+    background: var(--arena-accent);
+  }
+  .switch-root .switch-thumb {
+    left: 5px;
+  }
+  .switch-root[data-state='checked'] .switch-thumb {
+    left: 23px;
+  }
+}

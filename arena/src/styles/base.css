@@ -1,0 +1,687 @@
+/**
+ * Base layer: resets, typography, shared control primitives.
+ *
+ * Design tokens live in tokens.css; per-surface rules live in their own files.
+ */
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-ui);
+  margin: 0;
+  min-width: 320px;
+  min-height: 100svh;
+  background: var(--arena-ink);
+  color: var(--arena-text);
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.skip-link {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 100;
+  padding: 10px 12px;
+  color: var(--arena-inverse-text);
+  background: var(--arena-inverse);
+  border: 0;
+  border-radius: var(--arena-radius);
+  cursor: pointer;
+  transform: translateY(-160%);
+  transition: transform 160ms ease;
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+.user-trigger,
+.notification-button,
+.format-trigger,
+.secondary-action,
+.primary-action,
+.danger-action,
+.icon-button,
+.forfeit-button {
+  border: 1px solid transparent;
+  border-radius: var(--arena-radius);
+  transition:
+    transform 160ms ease,
+    background 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+}
+
+.connection-pill {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 40px;
+  padding: 8px 10px;
+  color: var(--arena-muted);
+  border: 1px solid var(--arena-line);
+  border-radius: 999px;
+  text-transform: capitalize;
+}
+
+.connection-pill.is-connected svg {
+  fill: var(--arena-green);
+  color: var(--arena-green);
+}
+
+.connection-pill.is-reconnecting svg {
+  color: var(--arena-gold);
+  animation: spin 1s linear infinite;
+}
+
+.connection-pill.is-connecting svg {
+  color: var(--arena-cyan);
+  animation: spin 1s linear infinite;
+}
+
+.connection-pill.is-offline svg {
+  color: var(--arena-red);
+}
+
+.connection-pill.is-error svg {
+  color: var(--arena-red);
+}
+
+.primary-action:hover,
+.secondary-action:hover,
+.danger-action:hover,
+.icon-button:hover,
+.forfeit-button:hover {
+  transform: translateY(-1px);
+}
+
+.arena-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 100svh;
+}
+
+.notification-button,
+.user-trigger,
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  color: var(--arena-text);
+  background: var(--arena-line);
+  border-color: var(--arena-line);
+  cursor: pointer;
+}
+
+.notification-button {
+  position: relative;
+  width: 44px;
+}
+
+.notification-button span {
+  position: absolute;
+  top: -4px;
+  right: -3px;
+  display: grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  /* Constant white on red in both themes; ringed with the bar surface so it
+     reads as a badge, not a floating blob. */
+  color: #fff;
+  background: var(--arena-red);
+  box-shadow: 0 0 0 2px var(--arena-ink);
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.user-trigger {
+  gap: 8px;
+  padding: 0 12px;
+}
+
+.workspace {
+  flex: 1;
+  min-height: 0;
+  padding: 22px;
+}
+
+.eyebrow {
+  display: inline-block;
+  color: var(--arena-cyan);
+  font-weight: 800;
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.format-trigger,
+.primary-action,
+.secondary-action,
+.danger-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 48px;
+  padding: 0 16px;
+  cursor: pointer;
+}
+
+.searchable-select {
+  position: relative;
+  min-width: min(280px, 100%);
+}
+
+.select-trigger {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+}
+
+.select-trigger span {
+  display: grid;
+  min-width: 0;
+}
+
+.select-trigger strong,
+.select-trigger em {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.select-trigger em {
+  color: var(--arena-faint);
+  font-size: 12px;
+  font-style: normal;
+}
+
+.select-popover {
+  z-index: 95;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  color: var(--arena-text);
+  background: var(--arena-panel);
+  border: 1px solid var(--arena-line-strong);
+  border-radius: 10px;
+  box-shadow: var(--arena-shadow);
+}
+
+.select-search {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 8px 4px;
+  padding: 0 10px;
+  min-block-size: 34px;
+  color: var(--arena-faint);
+  background: var(--arena-ink-2);
+  border: 1px solid var(--arena-line);
+  border-radius: 8px;
+  transition: border-color var(--arena-fast) ease;
+}
+
+/* The field carries focus, not the input — a 2px outline ring inside the
+   popover read as a broken double border. */
+.select-search:focus-within {
+  color: var(--arena-muted);
+  border-color: var(--arena-accent);
+}
+
+.select-search input:focus-visible {
+  outline: none;
+}
+
+.select-search input {
+  min-width: 0;
+  width: 100%;
+  color: var(--arena-text);
+  background: transparent;
+  border: 0;
+  outline: 0;
+}
+
+.select-options {
+  overflow: auto;
+  padding: 6px;
+}
+
+.select-section {
+  display: grid;
+  gap: 4px;
+}
+
+.select-section + .select-section {
+  margin-top: 10px;
+}
+
+.select-section > span {
+  padding: 10px 10px 4px;
+  color: var(--arena-faint);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.select-option {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 10px 7px 6px;
+  color: var(--arena-soft);
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+  text-align: left;
+  transition: background var(--arena-fast) ease;
+}
+
+.select-option:hover,
+.select-option:focus-visible,
+.select-option.is-active {
+  background: var(--arena-hover-strong);
+  outline: 0;
+}
+
+.select-option.is-selected {
+  color: var(--arena-text);
+  background: rgb(91 156 255 / 14%);
+}
+
+.select-option-gutter {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  color: var(--arena-accent-text);
+}
+
+.select-option-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.select-option-meta {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--arena-faint);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.select-empty {
+  margin: 0;
+  padding: 14px 10px;
+  color: var(--arena-faint);
+}
+
+.format-trigger,
+.secondary-action {
+  color: var(--arena-text);
+  background: var(--arena-line);
+  border-color: var(--arena-line-strong);
+}
+
+.primary-action {
+  color: var(--arena-on-accent);
+  font-weight: 700;
+  background: var(--arena-accent);
+  border-color: var(--arena-accent);
+}
+
+.primary-action:hover:not(:disabled) {
+  background: var(--arena-accent-strong);
+  border-color: var(--arena-accent-strong);
+}
+
+.primary-action:disabled,
+.secondary-action:disabled,
+.danger-action:disabled {
+  cursor: default;
+  opacity: 0.55;
+  transform: none;
+}
+
+.danger-action,
+.forfeit-button {
+  color: var(--arena-on-danger);
+  background: var(--arena-danger-fill);
+  border-color: var(--arena-faint);
+  font-weight: 800;
+}
+
+.panel-heading,
+.decision-heading,
+.battle-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.panel-heading span,
+.panel-heading strong {
+  display: block;
+}
+
+.panel-heading span {
+  color: var(--arena-faint);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0;
+}
+
+.panel-heading strong {
+  font-size: 18px;
+}
+
+.toolbar-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.icon-button {
+  width: 44px;
+}
+
+.chat-entry {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  padding: 8px 12px;
+  color: var(--arena-muted);
+  background: var(--arena-panel);
+  border: 1px solid var(--arena-line);
+  border-radius: var(--arena-radius-lg);
+}
+
+.chat-entry button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 38px;
+  block-size: 38px;
+  color: var(--arena-ink);
+  background: var(--arena-accent);
+  border: none;
+  border-radius: var(--arena-radius-sm);
+  cursor: pointer;
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.switch-row span {
+  color: var(--arena-soft);
+}
+
+.switch-root {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 22px;
+  background: var(--arena-track);
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background var(--arena-fast) ease;
+}
+
+.switch-root[data-state='checked'] {
+  background: var(--arena-accent);
+}
+
+.switch-thumb {
+  position: absolute;
+  top: 50%;
+  left: 3px;
+  display: block;
+  width: 16px;
+  height: 16px;
+  background: #fff;
+  border-radius: 999px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+  transform: translateY(-50%);
+  transition: left 140ms ease;
+}
+
+.switch-root[data-state='checked'] .switch-thumb {
+  left: 21px;
+}
+
+.forfeit-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 14px;
+  cursor: pointer;
+}
+
+.battle-command {
+  width: 100%;
+  margin-top: 14px;
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.danger-icon {
+  color: var(--arena-red-text);
+}
+
+.status-callout {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--arena-soft);
+  font-size: 12px;
+  line-height: 1.45;
+  background: var(--arena-hover);
+  border: 1px solid var(--arena-line);
+  border-radius: var(--arena-radius);
+}
+
+.status-callout svg {
+  flex: none;
+  margin-block-start: 1px;
+}
+
+/* Tints follow the theme's own accent, and the text tokens are tuned per
+   theme so the callout reads on white as well as on the dark panel. */
+.status-callout.is-error {
+  color: var(--arena-danger-text);
+  background: color-mix(in srgb, var(--arena-red) 12%, transparent);
+  border-color: color-mix(in srgb, var(--arena-red) 34%, transparent);
+}
+
+.status-callout.is-warning {
+  color: var(--arena-warning-text);
+  background: color-mix(in srgb, var(--arena-gold) 12%, transparent);
+  border-color: color-mix(in srgb, var(--arena-gold) 34%, transparent);
+}
+
+.status-callout.is-success {
+  color: var(--arena-success-text);
+  background: color-mix(in srgb, var(--arena-green) 12%, transparent);
+  border-color: color-mix(in srgb, var(--arena-green) 30%, transparent);
+}
+
+.protocol-log {
+  max-height: 180px;
+  margin: 0;
+  padding: 10px;
+  overflow: auto;
+  color: #f7f4ec;
+  background: #151618;
+  border-radius: var(--arena-radius);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.account-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.account-form label {
+  display: grid;
+  gap: 6px;
+  color: var(--arena-faint);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.account-form input {
+  min-height: 42px;
+  padding: 0 11px;
+  color: var(--arena-dark-text);
+  background: var(--arena-text);
+  border: 1px solid #d8d0c4;
+  border-radius: 7px;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 0.75;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 1120px) {
+  .connection-pill span {
+    display: none;
+  }
+  .connection-pill {
+    justify-content: center;
+  }
+}
+
+/* Available to screen readers, invisible on screen. */
+.visually-hidden {
+  position: absolute;
+  overflow: hidden;
+  clip-path: inset(50%);
+  inline-size: 1px;
+  block-size: 1px;
+  white-space: nowrap;
+}
+
+/* Number inputs: no native spinners — the EV grid reads as text fields. */
+input[type='number'] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+input[type='number']::-webkit-outer-spin-button,
+input[type='number']::-webkit-inner-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+
+/* ── Joining state ───────────────────────────────────────────────────────── */
+
+.joining-state {
+  display: grid;
+  gap: 10px;
+  place-content: center;
+  justify-items: center;
+  min-block-size: 260px;
+  padding: 32px;
+  text-align: center;
+}
+
+.joining-state h1 {
+  margin: 0;
+  color: var(--arena-text);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.joining-detail {
+  margin: 0;
+  color: var(--arena-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.joining-hint {
+  margin: 0;
+  color: var(--arena-faint);
+  font-size: 12.5px;
+}
+
+.joining-spinner {
+  width: 30px;
+  height: 30px;
+  border: 3px solid var(--arena-line-strong);
+  border-top-color: var(--arena-accent);
+  border-radius: 50%;
+  animation: joining-spin 900ms linear infinite;
+}
+
+@keyframes joining-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

@@ -98,9 +98,20 @@ export class Stage {
 
 		// scenery (count scales with quality)
 		const n = Math.round(detail * 1);
+		// Keep scenery out of the camera's line of sight: the camera sits around
+		// (1, 4, 13) looking at the field centre, and portrait/doubles pull it further back.
+		const cam = new THREE.Vector2(1.5, 17), centre = new THREE.Vector2(0, -1);
+		const blocksView = (x: number, z: number) => {
+			const p = new THREE.Vector2(x, z), d = cam.clone().sub(centre);
+			const k = THREE.MathUtils.clamp(p.clone().sub(centre).dot(d) / d.lengthSq(), 0, 1.4);
+			return p.distanceTo(centre.clone().add(d.multiplyScalar(k))) < 8.5;
+		};
 		const ringPos = (minR: number, maxR: number) => {
-			const th = r() * Math.PI * 2, rad = minR + r() * (maxR - minR);
-			return new THREE.Vector3(Math.cos(th) * rad, 0, Math.sin(th) * rad - 1);
+			for (let tries = 0; ; tries++) {
+				const th = r() * Math.PI * 2, rad = minR + r() * (maxR - minR);
+				const x = Math.cos(th) * rad, z = Math.sin(th) * rad - 1;
+				if (!blocksView(x, z) || tries > 20) return new THREE.Vector3(x, blocksView(x, z) ? -50 : 0, z);
+			}
 		};
 		const std = (color: number, rough = 0.9) => new THREE.MeshStandardMaterial({ color, roughness: rough, flatShading: true });
 		switch (env) {

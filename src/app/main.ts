@@ -29,10 +29,10 @@ const PACK_ROOT = (window as any).PS3D_PACK_ROOT || './pack/';
 // ------------------------------------------------------------------ settings
 const settings = loadSettings();
 function loadSettings() {
-	const d = { quality: 'medium' as QualityName, speed: 1, cinematic: false, name: '', format: 'gen9randombattle', field: 'auto' as 'auto' | EnvironmentName };
-	try { return { ...d, ...JSON.parse(localStorage.getItem('ps3d-settings-v2') || '{}') }; } catch { return d; }
+	const d = { quality: 'medium' as QualityName, speed: 1, cinematic: true, name: '', format: 'gen9randombattle', field: 'auto' as 'auto' | EnvironmentName };
+	try { return { ...d, ...JSON.parse(localStorage.getItem('ps3d-settings-v3') || '{}') }; } catch { return d; }
 }
-function saveSettings() { try { localStorage.setItem('ps3d-settings-v2', JSON.stringify(settings)); } catch {} }
+function saveSettings() { try { localStorage.setItem('ps3d-settings-v3', JSON.stringify(settings)); } catch {} }
 
 // ---------------------------------------------------------------------- HTTP
 const pending = new Map<string, (r: string) => void>();

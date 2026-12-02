@@ -1,5 +1,13 @@
 # Showdown 3D — Android Pokémon Showdown client with a 3D battle scene
 
+**Interface:** [Showdown Arena](https://github.com/abhishekpradhan/pokemon-showdown-client) (AGPL-3.0), vendored in `arena/`
+with small, documented patches (`arena/PS3D-PATCHES.md`): team builder, ladder, challenges, tournaments, chat,
+replays, mobile layout. **Battlefield:** our 3D renderer, driven by the official Showdown battle engine, drawn behind
+Arena's battle HUD. Build everything with `npm run android:web` (then Gradle), or let CI do it.
+
+Login: guest names work. Registered accounts use Showdown's OAuth, which needs a client ID issued for the app
+(see `arena/docs/self-hosting.md`) — not set up yet.
+
 Status: **Phase 2 proof of concept** (engine bridge, 3D renderer, network client, asset manager, Android shell).
 
 ## Architecture in one paragraph

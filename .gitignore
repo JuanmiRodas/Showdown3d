@@ -5,3 +5,6 @@ android/.gradle/
 android/build/
 android/app/build/
 *.part
+arena/node_modules/
+arena/public/ps3d/
+arena/dist/

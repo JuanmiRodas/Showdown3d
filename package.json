@@ -8,8 +8,9 @@
     "build": "node tools/build.mjs && node tools/gen-dex-data.mjs && node tools/gen-text-data.mjs && node tools/gen-demos.mjs",
     "test": "npm run build && node --test test/*.test.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "android:web": "npm run build && node tools/copy-web-to-android.mjs",
-    "make-pack": "node tools/build.mjs && node tools/make-pack.mjs"
+    "android:web": "npm run build:app && node tools/copy-web-to-android.mjs",
+    "make-pack": "node tools/build.mjs && node tools/make-pack.mjs",
+    "build:app": "npm run build && node tools/build-app.mjs"
   },
   "devDependencies": {
     "@types/three": "^0.187.0",

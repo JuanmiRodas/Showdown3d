@@ -1,0 +1,158 @@
+/**
+ * Design tokens — the single source of truth for colour, spacing and motion.
+ *
+ * This file previously existed twice: a light palette at the top of styles.css
+ * and a dark "cockpit" palette appended 4700 lines later that silently
+ * overrode it. Anything styled only by the first palette (the account dialog,
+ * most notably) rendered light-on-white inside a dark app. One block now.
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces, back to front. */
+  --arena-ink: #0d1015;
+  --arena-ink-2: #131821;
+  --arena-panel: #171d27;
+  --arena-panel-strong: #1d2430;
+  --arena-panel-raised: #232b39;
+  /* Small control resting on a panel: playback bar buttons, preview
+     reordering, the touch inspect button. Same step as --arena-panel-strong;
+     the battle field pins it dark with the rest of its scenery. */
+  --arena-surface: #1d2430;
+  /* Glass over a stage that is waiting for content (the empty replay canvas).
+     Dark glass here, light glass in the light theme, so the theme's own text
+     tokens stay readable on top of it. */
+  --arena-scrim: rgb(10 14 19 / 56%);
+  --arena-line: rgb(226 232 240 / 11%);
+  --arena-line-strong: rgb(226 232 240 / 20%);
+
+  /* Text. */
+  --arena-text: #f4f7fb;
+  --arena-soft: #d9e0e9;
+  --arena-muted: #9aa5b4;
+  --arena-faint: #8894a6;
+  --arena-dark-text: #111722;
+
+  /* Accents. */
+  --arena-accent: #5b9cff;
+  --arena-accent-strong: #3f84f0;
+  /* Accent as *text* on tinted chips — lighter than the accent in dark,
+     darker in light, so 10%-tint badges clear 4.5:1. */
+  --arena-accent-text: #9cc0ff;
+  /* Text sitting ON an accent-filled control: dark ink on the bright dark-
+     theme accent, white on the deeper light-theme accent. */
+  --arena-on-accent: #0e1524;
+  --arena-cyan: #5b9cff;
+  --arena-red: #f05a5a;
+  /* Red text needs to be lighter than the red used for fills and borders to
+     clear 4.5:1 on our panel backgrounds. */
+  --arena-red-text: #ff8a8a;
+  --arena-green: #48c78e;
+  --arena-gold: #e7b95c;
+  --arena-purple: #a78bfa;
+
+  /* Status text on a 12% tint of the matching accent: callouts, the urgent
+     timer chip, compose errors. Pale in the dark theme; the light theme
+     darkens each separately so 12px text clears 4.5:1 on white and on ink. */
+  --arena-danger-text: #ffc9c9;
+  --arena-warning-text: #f6dda6;
+  --arena-success-text: #b9f0d5;
+  /* Destructive buttons: a fixed fill with its own ink. The theme text colour
+     cannot be reused — dark ink on this red is 2.5:1 in the light theme. */
+  --arena-danger-fill: #9f2f2f;
+  --arena-on-danger: #f4f7fb;
+
+  /* Health states, shared by the field bars and the bench. */
+  --hp-high: #48c78e;
+  --hp-mid: #e7b95c;
+  --hp-low: #f05a5a;
+
+  /* Type. Self-hosted stack only — no webfont fetch, works offline and
+     under the strictest CSP. Display doubles as UI with weight/tracking. */
+  --font-ui: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Shape. */
+  --arena-radius: 7px;
+  --arena-radius-lg: 12px;
+  --arena-radius-sm: 5px;
+
+  /* Elevation. */
+  --arena-shadow: 0 12px 32px rgb(0 0 0 / 38%);
+  --arena-shadow-sm: 0 4px 14px rgb(0 0 0 / 28%);
+
+  /* Interaction surfaces derived from the text colour, so they invert with
+     the theme. */
+  --arena-hover: rgb(226 232 240 / 5%);
+  --arena-hover-strong: rgb(226 232 240 / 9%);
+
+  /* Inverted chrome: tooltips, the skip link, cream accent cards. */
+  --arena-inverse: #fffdf7;
+  --arena-inverse-text: #1d1d1b;
+
+  /* Solid toggle-track colour — translucent lines wash out under a white
+     thumb. */
+  --arena-track: #3b4454;
+
+  /* Motion. Reduced-motion collapses these to zero (see touch.css). */
+  --arena-fast: 120ms;
+  --arena-base: 200ms;
+  --arena-slow: 320ms;
+  --arena-ease: cubic-bezier(0.2, 0.8, 0.3, 1);
+
+  --row-height: 38px;
+}
+
+/**
+ * Light theme. Selected in Settings (light / dark / system); app-root stamps
+ * [data-theme] on <html>. The battle field itself stays scenery-dark in both
+ * themes — these tokens restyle the chrome around it.
+ */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --arena-ink: #eef1f6;
+  --arena-ink-2: #e7ebf2;
+  --arena-panel: #ffffff;
+  --arena-panel-strong: #f5f7fb;
+  --arena-panel-raised: #eceff5;
+  --arena-surface: #f5f7fb;
+  --arena-scrim: rgb(255 255 255 / 72%);
+  --arena-line: rgb(18 23 34 / 12%);
+  --arena-line-strong: rgb(18 23 34 / 24%);
+
+  --arena-text: #10151e;
+  --arena-soft: #2c3442;
+  --arena-muted: #5a6474;
+  --arena-faint: #5f6979;
+  --arena-dark-text: #111722;
+
+  /* Accents darken a step so white-on-accent and accent-on-panel both hold. */
+  --arena-accent: #2f6fd6;
+  --arena-accent-strong: #2861bd;
+  --arena-accent-text: #2456a8;
+  --arena-on-accent: #ffffff;
+  --arena-cyan: #2f6fd6;
+  --arena-red: #d43d3d;
+  --arena-red-text: #b52f2f;
+  --arena-green: #1f9e66;
+  --arena-gold: #a97d1e;
+  --arena-purple: #7c5cd6;
+
+  --arena-danger-text: #992727;
+  --arena-warning-text: #7a5810;
+  --arena-success-text: #146b45;
+  --arena-danger-fill: #b32d2d;
+  --arena-on-danger: #ffffff;
+
+  --arena-hover: rgb(18 23 34 / 5%);
+  --arena-hover-strong: rgb(18 23 34 / 9%);
+
+  --arena-inverse: #1b212c;
+  --arena-inverse-text: #f4f7fb;
+  --arena-track: #c3cbd7;
+
+  --arena-shadow: 0 12px 32px rgb(15 23 42 / 16%);
+  --arena-shadow-sm: 0 4px 14px rgb(15 23 42 / 10%);
+}

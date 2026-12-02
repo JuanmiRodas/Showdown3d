@@ -1,0 +1,173 @@
+/* Shared operational workspaces */
+.utility-workspace {
+  display: grid;
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+}
+
+.rooms-workspace {
+  grid-template-columns: 224px minmax(0, 1fr) 258px;
+}
+
+.team-workspace {
+  grid-template-columns: 240px minmax(0, 1fr);
+}
+
+.ladder-workspace,
+.replay-workspace {
+  grid-template-columns: minmax(0, 1fr) 292px;
+}
+
+.workspace-pane,
+.workspace-stage,
+.workspace-inspector {
+  min-width: 0;
+  min-height: 0;
+  background: var(--arena-ink-2);
+  border: 1px solid var(--arena-line);
+  border-radius: 9px;
+}
+
+.workspace-pane,
+.workspace-inspector {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.workspace-stage {
+  overflow: auto;
+}
+
+.pane-heading,
+.stage-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.pane-heading {
+  min-height: 62px;
+  padding: 12px 12px 10px;
+  border-bottom: 1px solid var(--arena-line);
+}
+
+.pane-heading > span,
+.stage-heading > span {
+  display: grid;
+  min-width: 0;
+}
+
+.pane-heading small,
+.stage-heading small {
+  color: var(--arena-faint);
+  font-size: 12px;
+  font-weight: 770;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.pane-heading h1,
+.stage-heading h1,
+.stage-heading h2 {
+  margin: 3px 0 0;
+  overflow: hidden;
+  color: var(--arena-text);
+  font-size: 16px;
+  font-weight: 690;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stage-heading h1 {
+  font-size: 19px;
+}
+
+.pane-icon-button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  color: var(--arena-muted);
+  background: var(--arena-hover);
+  border: 1px solid var(--arena-hover);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.pane-icon-button:hover {
+  color: var(--arena-text);
+  background: var(--arena-line);
+}
+
+.stage-heading {
+  min-height: 64px;
+  padding: 12px 16px;
+  background: var(--arena-ink-2);
+  border-bottom: 1px solid var(--arena-line);
+}
+
+.stage-actions,
+.setting-segmented {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stage-actions .icon-button {
+  width: 34px;
+  min-height: 34px;
+  color: var(--arena-muted);
+  background: var(--arena-panel-strong);
+  border-color: var(--arena-line);
+}
+
+.stage-actions .primary-action,
+.stage-heading .primary-action {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+/* Colour comes from the token-driven rule in base.css; redefining it here
+   with a hardcoded blue dropped white-on-blue to 4.05:1. */
+.primary-action {
+  font-weight: 740;
+}
+
+.secondary-action {
+  color: var(--arena-soft);
+  background: var(--arena-panel-strong);
+  border-color: var(--arena-line);
+  font-weight: 650;
+}
+
+.secondary-action:hover {
+  color: var(--arena-text);
+  background: var(--arena-panel-raised);
+}
+
+.workspace-inspector {
+  padding: 14px;
+  overflow: auto;
+}
+
+.workspace-inspector .inspector-heading {
+  flex: 0 0 auto;
+}
+
+.pane-empty {
+  padding: 12px;
+  margin: 0;
+  color: var(--arena-faint);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.select-section > span {
+  color: var(--arena-faint);
+}

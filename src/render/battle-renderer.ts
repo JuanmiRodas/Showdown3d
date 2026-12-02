@@ -30,6 +30,8 @@ export interface RendererOptions {
 interface Actor {
 	view: MonView;
 	holder: THREE.Group;       // positioned at slot, faces opponent
+	/** Between holder and model: procedural motion (breathing, recoil, hops) lives here. */
+	pose: THREE.Group;
 	model: LoadedModel;
 	mixer: THREE.AnimationMixer | null;
 	idle: THREE.AnimationAction | null;
@@ -53,8 +55,10 @@ export class BattleRenderer implements SceneSink {
 	private fx: FxPlayer;
 	private hud: HudLayer;
 	private activeCount = 1;
-	private camHome = new THREE.Vector3(5.2, 3.6, 9.4);
-	private camLook = new THREE.Vector3(0, 0.9, -1.2);
+	// Classic Pokémon composition: your side bottom-left, the opponent top-right
+	// (matches the HUD cards: foe card top-left, own card bottom-right).
+	private camHome = new THREE.Vector3(0.9, 3.4, 10.4);
+	private camLook = new THREE.Vector3(0.1, 0.9, -1.0);
 	private camTarget = this.camHome.clone();
 	private lookTarget = this.camLook.clone();
 	private weatherFx: THREE.Points | null = null;
@@ -120,7 +124,7 @@ export class BattleRenderer implements SceneSink {
 	private isFar(slot: SlotKey) { return this.farSides.has(slot.slice(0, 2)); }
 
 	/** 0 = near (viewer), 1 = far. */
-	private sideCenter(side: 0 | 1) { return side === 0 ? new THREE.Vector3(1.2, 0, 2.4) : new THREE.Vector3(-1.2, 0, -4.2); }
+	private sideCenter(side: 0 | 1) { return side === 0 ? new THREE.Vector3(-1.3, 0, 2.2) : new THREE.Vector3(1.9, 0, -4.3); }
 
 	slotPosition(slot: SlotKey): THREE.Vector3 {
 		const side = this.isFar(slot) ? 1 : 0;
@@ -187,7 +191,7 @@ export class BattleRenderer implements SceneSink {
 			// throw-in: red flash, grow from a point
 			void this.fx.sphere(actor.holder.position.clone().setY(0.6), 0xff6666, 0.9, 0.35, 0.6);
 			await this.tween(0.45, k => actor.holder.scale.setScalar(actor.baseScale * easeOutBack(k)));
-			this.playRole(actor, 'entry', false);
+			if (!this.playRole(actor, 'entry', false)) void this.posed(actor, 0.4, k => { actor.pose.position.y = 0.45 * Math.sin(k * Math.PI); });
 			return;
 		}
 		case 'unsummon': {
@@ -208,6 +212,7 @@ export class BattleRenderer implements SceneSink {
 			if (!instant) {
 				const dur = this.playRole(a, 'faint', true);
 				if (dur) await this.wait(Math.min(dur, 1.6) * 1000, false);
+				else { a.model.root.userData.posing = true; await this.tween(0.55, k => { a.pose.rotation.z = (Math.PI / 2.2) * easeInOut(k); a.pose.position.y = -0.1 * k; }); }
 				const y0 = a.holder.position.y;
 				await this.tween(0.6, k => { a.holder.position.y = y0 - k * 1.2; setOpacity(a.model.root, 1 - k); });
 			}
@@ -324,10 +329,12 @@ export class BattleRenderer implements SceneSink {
 		const tPos = targets.filter(t => this.actors.has(t)).map(t => this.center(t));
 		const from = this.center(attacker).add(new THREE.Vector3(0, 0.2, 0));
 		const user = this.slotPosition(attacker);
-		if (this.cinematic && (spec.intensity >= 1.2 || spec.charges)) {
-			// Gentle framing: favour the attacker's side but keep both Pokémon in shot.
-			if (this.isFar(attacker)) { this.camTarget.set(3.2, 3.2, 8.4); this.lookTarget.set(-0.6, 1.0, -2.0); }
-			else { this.camTarget.set(6.2, 3.2, 8.6); this.lookTarget.set(-0.2, 1.0, -1.4); }
+		if (this.cinematic && spec.bodyClip !== 'status') {
+			// Frame the attacker's side; big moves push in closer. Both Pokémon stay in shot.
+			const big = spec.intensity >= 1.2 || spec.charges || spec.shake;
+			const w = this.activeCount > 1 ? 1.25 : 1;
+			if (this.isFar(attacker)) { this.camTarget.set((big ? -1.8 : -0.8) * w, (big ? 2.6 : 3.0) * w, (big ? 7.4 : 8.6) * w); this.lookTarget.set(1.2, 1.0, -2.8); }
+			else { this.camTarget.set((big ? 3.4 : 2.4) * w, (big ? 2.4 : 2.9) * w, (big ? 7.2 : 8.6) * w); this.lookTarget.set(-0.4, 1.0, -0.8); }
 		}
 		void this.fx.text(from.clone().add(new THREE.Vector3(0, 1.2, 0)), this.o.dex.moves.get(moveid).name, '#ffffff', 1.1);
 		const bodyDur = this.playRole(a, spec.bodyClip === 'status' ? 'roar' : spec.bodyClip, false);
@@ -336,6 +343,7 @@ export class BattleRenderer implements SceneSink {
 			const hits = spec.archetype === 'multiContact' ? 3 : 1;
 			const home = a.holder.position.clone();
 			const dest = home.clone().lerp(tPos[0].clone().setY(home.y), 0.45);
+			void this.posed(a, 0.5, k => { a.pose.rotation.x = 0.3 * Math.sin(k * Math.PI); });
 			await this.tween(0.25, k => a.holder.position.lerpVectors(home, dest, easeInOut(k)));
 			for (let i = 0; i < hits; i++) {
 				await this.fx.playArchetype(spec.archetype, spec, from, tPos, user);
@@ -343,7 +351,8 @@ export class BattleRenderer implements SceneSink {
 			}
 			await this.tween(0.25, k => a.holder.position.lerpVectors(dest, home, easeInOut(k)));
 		} else {
-			await this.wait(Math.min(bodyDur || 0.25, 0.4) * 1000, false);
+			if (!bodyDur) void this.castMotion(a, spec.intensity >= 1.2);
+			await this.wait(Math.min(bodyDur || 0.3, 0.4) * 1000, false);
 			await this.fx.playArchetype(spec.archetype, spec, from, tPos, user);
 		}
 		if (spec.shake) this.fx.shake(0.15 * spec.intensity, 0.4);
@@ -362,7 +371,9 @@ export class BattleRenderer implements SceneSink {
 		this.o.onModelResolved?.(view.slot, model.resolved);
 		this.loader.pin(model.resolved.key);
 		const holder = new THREE.Group();
-		holder.add(model.root);
+		const pose = new THREE.Group();
+		pose.add(model.root);
+		holder.add(pose);
 		if (view.far) this.farSides.add(view.slot.slice(0, 2)); else this.farSides.delete(view.slot.slice(0, 2));
 		holder.position.copy(this.slotPosition(view.slot));
 		holder.position.y = 0.12; // stand on top of the platform
@@ -370,7 +381,7 @@ export class BattleRenderer implements SceneSink {
 		if (view.far) this.farSides.add(view.slot.slice(0, 2)); else this.farSides.delete(view.slot.slice(0, 2));
 		const opp = this.sideCenter(view.far ? 0 : 1);
 		holder.lookAt(opp.x, 0, opp.z);
-		const actor: Actor = { view, holder, model, mixer: null, idle: null, sub: null, baseScale: view.dynamaxed ? 2.2 : 1, bob: Math.random() * 10, statusT: 0 };
+		const actor: Actor = { view, holder, pose, model, mixer: null, idle: null, sub: null, baseScale: view.dynamaxed ? 2.2 : 1, bob: Math.random() * 10, statusT: 0 };
 		holder.scale.setScalar(actor.baseScale);
 		if (model.clips.length && QUALITY[this.quality].skeletalAnimation) {
 			actor.mixer = new THREE.AnimationMixer(model.root);
@@ -416,9 +427,32 @@ export class BattleRenderer implements SceneSink {
 		return clip.duration / this.speed;
 	}
 
+	/** Runs a one-shot procedural motion on an actor's pose group, then hands back to the idle. */
+	private async posed(a: Actor, sec: number, fn: (k: number) => void) {
+		a.model.root.userData.posing = true;
+		a.pose.scale.set(1, 1, 1); a.pose.rotation.set(0, 0, 0); a.pose.position.set(0, 0, 0);
+		await this.tween(sec, fn);
+		a.pose.scale.set(1, 1, 1); a.pose.rotation.set(0, 0, 0); a.pose.position.set(0, 0, 0);
+		a.model.root.userData.posing = false;
+	}
+
+	/** Special/status moves without a clip: gather (lean back, swell) then release (thrust forward). */
+	private castMotion(a: Actor, strong: boolean) {
+		const amp = strong ? 1.4 : 1;
+		return this.posed(a, 0.45, k => {
+			const gather = Math.sin(Math.min(1, k / 0.55) * Math.PI / 2), release = k > 0.55 ? Math.sin((k - 0.55) / 0.45 * Math.PI) : 0;
+			a.pose.rotation.x = (-0.22 * gather * (1 - release) + 0.28 * release) * amp;
+			a.pose.position.z = (-0.12 * gather + 0.35 * release) * amp;
+			const sw = 1 + 0.07 * gather * (1 - k) * amp;
+			a.pose.scale.set(sw, sw, sw);
+		});
+	}
+
 	private async flinch(a: Actor) {
 		const base = a.holder.position.clone();
 		setEmissive(a.model.root, 0xff3333);
+		// Knock-back on the pose (recoil away from the attacker), alongside the shake.
+		void this.posed(a, 0.35, k => { const s = Math.sin(k * Math.PI); a.pose.position.z = -0.3 * s; a.pose.rotation.x = -0.22 * s; });
 		await this.tween(0.3, k => { a.holder.position.x = base.x + Math.sin(k * Math.PI * 6) * 0.08 * (1 - k); });
 		setEmissive(a.model.root, 0x000000);
 		a.holder.position.copy(base);
@@ -538,12 +572,16 @@ export class BattleRenderer implements SceneSink {
 		const dt = Math.min(0.05, this.timer.getDelta());
 		for (const a of this.actors.values()) {
 			if (a.mixer) a.mixer.update(dt * this.speed);
-			else {
-				// Procedural idle: gentle breathing bob ON TOP of the model's grounding offset.
-				a.bob += dt * 2.2;
-				a.model.root.position.y = (a.model.root.userData.baseY ?? 0) + (Math.sin(a.bob) + 1) * 0.03;
-				a.model.root.rotation.z = Math.sin(a.bob * 0.5) * 0.02;
-			}
+			if (a.model.root.userData.posing) continue; // a one-shot procedural move owns the pose
+			// Procedural idle (on the pose group, so it stacks with lunges and clips):
+			// breathing squash-and-stretch, a slow weight shift and a small sway.
+			a.bob += dt * 2.0 * this.speed;
+			const still = a.mixer ? 0.35 : 1; // animated models already move; keep it subtle
+			const br = Math.sin(a.bob);
+			a.pose.scale.set(1 - br * 0.012 * still, 1 + br * 0.025 * still, 1 - br * 0.012 * still);
+			a.pose.position.y = (br + 1) * 0.02 * still;
+			a.pose.rotation.y = Math.sin(a.bob * 0.37) * 0.07 * still;
+			a.pose.rotation.z = Math.sin(a.bob * 0.23) * 0.025 * still;
 		}
 		if (this.weatherFx) {
 			const p = this.weatherFx.geometry.attributes.position as THREE.BufferAttribute;
@@ -557,7 +595,10 @@ export class BattleRenderer implements SceneSink {
 		}
 		this.updateStatusFx(dt);
 		const shake = this.fx.update(dt);
-		this.camera.position.lerp(this.camTarget, 1 - Math.pow(0.15, dt)).add(shake);
+		// Slow idle drift so the scene never feels frozen.
+		const tt = t / 1000;
+		const drift = new THREE.Vector3(Math.sin(tt * 0.16) * 0.7, Math.sin(tt * 0.11) * 0.25, Math.cos(tt * 0.13) * 0.5);
+		this.camera.position.lerp(this.camTarget.clone().add(drift), 1 - Math.pow(0.08, dt)).add(shake);
 		const look = new THREE.Vector3().copy(this.lookTarget);
 		this.camera.lookAt(look);
 		this.renderer.render(this.scene, this.camera);
@@ -594,7 +635,7 @@ export class BattleRenderer implements SceneSink {
 		const portrait = h > w;
 		// Doubles/triples need a wider shot so all active Pokémon stay in frame.
 		const wide = this.activeCount > 1 ? 1.28 : 1;
-		this.camHome.set((portrait ? 6.5 : 5.2) * wide, (portrait ? 5 : 3.6) * wide, (portrait ? 12.5 : 9.4) * wide);
+		this.camHome.set((portrait ? 1.2 : 0.9) * wide, (portrait ? 4.6 : 3.4) * wide, (portrait ? 13 : 10.4) * wide);
 		this.camTarget.copy(this.camHome);
 		this.camera.fov = portrait ? 55 : 42;
 		this.camera.updateProjectionMatrix();

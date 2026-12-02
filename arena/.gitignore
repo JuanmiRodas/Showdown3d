@@ -1,0 +1,24 @@
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# Test output
+test-results*/
+playwright-report*/
+test-results-local-server.json
+test-results-local-corpus.json
+test-results-session-stress.json
+blob-report/
+coverage/
+
+# Local environment (.env.example is committed)
+.env*
+!.env.example
+
+# Editor / OS / tooling
+.DS_Store
+Thumbs.db
+npm-debug.log*
+.vercel
+.claude/

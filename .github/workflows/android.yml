@@ -26,8 +26,11 @@ jobs:
       - name: Build web bundle and run tests
         run: npm test
 
-      - name: Copy web bundle into the Android app
-        run: node tools/copy-web-to-android.mjs
+      - name: Install Showdown Arena (UI) dependencies
+        run: npm ci --prefix arena
+
+      - name: Build the app (Arena UI + 3D engine) and copy it into Android
+        run: node tools/build-app.mjs && node tools/copy-web-to-android.mjs
 
       - uses: actions/setup-java@v5
         with:

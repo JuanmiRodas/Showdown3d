@@ -1,0 +1,26 @@
+/**
+ * Stylesheet entry point.
+ *
+ * Layered rather than a single file: tokens define the palette, base sets
+ * resets and accessibility defaults, shell is the app frame, and each surface
+ * owns its own file. Import order is cascade order — surfaces may rely on
+ * shell, shell on base, base on tokens.
+ */
+
+@import './styles/tokens.css';
+@import './styles/base.css';
+@import './styles/matchmaking.css';
+@import './styles/battle.css';
+@import './styles/workspace.css';
+@import './styles/teams.css';
+@import './styles/rooms.css';
+@import './styles/ladder.css';
+@import './styles/replays.css';
+@import './styles/settings.css';
+@import './styles/dialogs.css';
+
+/* Shell chrome loads last: it refines surfaces the app frame wraps. */
+@import './styles/shell.css';
+
+/* Touch minimums must beat the per-surface desktop sizing. */
+@import './styles/touch.css';
