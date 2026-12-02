@@ -9,6 +9,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.webkit.WebViewAssetLoader
 import java.io.File
@@ -63,6 +64,18 @@ class MainActivity : ComponentActivity() {
         }
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
         web.loadUrl("https://${WebViewAssetLoader.DEFAULT_DOMAIN}/app/index.html")
+
+        // Back = leave the battle / open the menu (handled by the page); otherwise close the app.
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                web.evaluateJavascript("(window.ps3dBack && window.ps3dBack()) ? 'yes' : 'no'") { result ->
+                    if (result?.contains("yes") != true) {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                    }
+                }
+            }
+        })
     }
 
     fun pickPackZip() = importZip.launch(arrayOf("application/zip"))

@@ -69,6 +69,8 @@ export class BattleRenderer implements SceneSink {
 	quality: QualityName;
 	speed: number;
 	cinematic: boolean;
+	/** Bumped on reset/clear: work from an older battle state is dropped. */
+	private gen = 0;
 
 	constructor(private o: RendererOptions) {
 		this.quality = o.quality || 'medium';
@@ -161,8 +163,20 @@ export class BattleRenderer implements SceneSink {
 
 	// ------------------------------------------------------------- SceneSink
 
+	/** Removes every Pokémon, prop and weather; cancels animations still in flight. */
+	clear() {
+		this.gen++;
+		for (const slot of [...this.actors.keys()]) this.removeActor(slot);
+		for (const k of Object.keys(this.sideProps)) { this.scene.remove(this.sideProps[k]); delete this.sideProps[k]; }
+		this.setWeather('', true);
+		this.setTerrain('');
+		this.camTarget.copy(this.camHome); this.lookTarget.copy(this.camLook);
+	}
+
 	async play(batch: SceneBatch): Promise<void> {
+		const g = this.gen;
 		for (const cmd of batch.commands) {
+			if (this.gen !== g && cmd.t !== 'reset') return; // battle was reset or left meanwhile
 			try {
 				await this.handle(cmd, batch.instant);
 			} catch (e) {
@@ -179,9 +193,7 @@ export class BattleRenderer implements SceneSink {
 	private async handle(c: SceneCommand, instant: boolean): Promise<void> {
 		switch (c.t) {
 		case 'reset':
-			for (const slot of [...this.actors.keys()]) this.removeActor(slot);
-			for (const k of Object.keys(this.sideProps)) { this.scene.remove(this.sideProps[k]); delete this.sideProps[k]; }
-			this.setWeather('', true);
+			this.clear();
 			return;
 		case 'field': this.activeCount = c.activeCount; return;
 		case 'teamPreview': return;
@@ -192,7 +204,7 @@ export class BattleRenderer implements SceneSink {
 			}
 			if (existing) this.removeActor(c.mon.slot);
 			const actor = await this.spawn(c.mon);
-			if (instant || c.how === 'instant') return;
+			if (!actor || instant || c.how === 'instant') return;
 			// throw-in: red flash, grow from a point
 			void this.fx.sphere(actor.holder.position.clone().setY(0.6), 0xff6666, 0.9, 0.35, 0.6);
 			await this.tween(0.45, k => actor.holder.scale.setScalar(actor.baseScale * easeOutBack(k)));
@@ -283,6 +295,7 @@ export class BattleRenderer implements SceneSink {
 			if (!instant && old) await this.fx.sphere(old.holder.position.clone().setY(0.8), c.mon.terastallized ? 0x7fd8ff : 0xffffff, 1.4, 0.5, 0.3);
 			if (old) this.removeActor(c.mon.slot);
 			const a = await this.spawn(c.mon);
+			if (!a) return;
 			if (c.mon.terastallized) tintCrystal(a.model.root, c.mon.terastallized);
 			if (!instant) this.playRole(a, c.mon.speciesId.includes('mega') ? 'mega' : 'roar', false);
 			return;
@@ -332,10 +345,10 @@ export class BattleRenderer implements SceneSink {
 		const tPos = targets.filter(t => this.actors.has(t)).map(t => this.center(t));
 		const from = this.center(attacker).add(new THREE.Vector3(0, 0.2, 0));
 		const user = this.slotPosition(attacker);
-		if (this.cinematic) {
+		if (this.cinematic && (spec.intensity >= 1.2 || spec.charges)) {
 			// Gentle framing: favour the attacker's side but keep both Pokémon in shot.
-			if (this.isFar(attacker)) { this.camTarget.set(-3.2, 2.8, 6.4); this.lookTarget.set(-0.8, 1.0, -2.6); }
-			else { this.camTarget.set(6.8, 2.6, 6.0); this.lookTarget.set(-0.2, 1.0, -1.4); }
+			if (this.isFar(attacker)) { this.camTarget.set(3.2, 3.2, 8.4); this.lookTarget.set(-0.6, 1.0, -2.0); }
+			else { this.camTarget.set(6.2, 3.2, 8.6); this.lookTarget.set(-0.2, 1.0, -1.4); }
 		}
 		void this.fx.text(from.clone().add(new THREE.Vector3(0, 1.2, 0)), this.o.dex.moves.get(moveid).name, '#ffffff', 1.1);
 		const bodyDur = this.playRole(a, spec.bodyClip === 'status' ? 'roar' : spec.bodyClip, false);
@@ -343,7 +356,7 @@ export class BattleRenderer implements SceneSink {
 		if (isContact && tPos[0]) {
 			const hits = spec.archetype === 'multiContact' ? 3 : 1;
 			const home = a.holder.position.clone();
-			const dest = home.clone().lerp(tPos[0].clone().setY(0), 0.75);
+			const dest = home.clone().lerp(tPos[0].clone().setY(home.y), 0.45);
 			await this.tween(0.25, k => a.holder.position.lerpVectors(home, dest, easeInOut(k)));
 			for (let i = 0; i < hits; i++) {
 				await this.fx.playArchetype(spec.archetype, spec, from, tPos, user);
@@ -355,18 +368,26 @@ export class BattleRenderer implements SceneSink {
 			await this.fx.playArchetype(spec.archetype, spec, from, tPos, user);
 		}
 		if (spec.shake) this.fx.shake(0.15 * spec.intensity, 0.4);
+		this.camTarget.copy(this.camHome); this.lookTarget.copy(this.camLook);
 	}
 
 	// ---------------------------------------------------------------- actors
 
-	private async spawn(view: MonView): Promise<Actor> {
+	private async spawn(view: MonView): Promise<Actor | null> {
+		const g = this.gen;
 		const sp = this.o.dex.species.get(view.speciesForme);
 		const model = await this.loader.load({ ...view, types: sp.types, heightm: sp.heightm });
+		// A reset happened while the model was loading, or another model already took the slot.
+		if (g !== this.gen) { if (model.placeholder) disposeTree(model.root); return null; }
+		if (this.actors.has(view.slot)) this.removeActor(view.slot);
 		this.o.onModelResolved?.(view.slot, model.resolved);
 		this.loader.pin(model.resolved.key);
 		const holder = new THREE.Group();
 		holder.add(model.root);
+		if (view.far) this.farSides.add(view.slot.slice(0, 2)); else this.farSides.delete(view.slot.slice(0, 2));
 		holder.position.copy(this.slotPosition(view.slot));
+		holder.position.y = 0.12; // stand on top of the platform
+		model.root.userData.baseY = model.root.position.y;
 		if (view.far) this.farSides.add(view.slot.slice(0, 2)); else this.farSides.delete(view.slot.slice(0, 2));
 		const opp = this.sideCenter(view.far ? 0 : 1);
 		holder.lookAt(opp.x, 0, opp.z);
@@ -374,9 +395,12 @@ export class BattleRenderer implements SceneSink {
 		holder.scale.setScalar(actor.baseScale);
 		if (model.clips.length && QUALITY[this.quality].skeletalAnimation) {
 			actor.mixer = new THREE.AnimationMixer(model.root);
-			const idleName = model.roles.idle?.[0];
+			// Many packs name their only loop generically ("ArmatureAction", "Take 001"…):
+			// fall back to it as the idle when no clip is recognisably an idle.
+			const idleName = model.roles.idle?.[0] ?? (model.clips.length === 1 ? model.clips[0].name : model.roles.other?.[0]);
 			const clip = idleName ? model.clips.find(c => c.name === idleName) : null;
 			if (clip) { actor.idle = actor.mixer.clipAction(clip); actor.idle.play(); }
+			else actor.mixer = null; // nothing loopable → procedural idle below
 		}
 		this.scene.add(holder);
 		this.actors.set(view.slot, actor);
@@ -535,7 +559,12 @@ export class BattleRenderer implements SceneSink {
 		const dt = Math.min(0.05, this.timer.getDelta());
 		for (const a of this.actors.values()) {
 			if (a.mixer) a.mixer.update(dt * this.speed);
-			else { a.bob += dt * 2.2; a.model.root.position.y = Math.sin(a.bob) * 0.04 + (a.model.placeholder ? 0 : a.model.root.position.y * 0); a.model.root.rotation.z = Math.sin(a.bob * 0.5) * 0.02; }
+			else {
+				// Procedural idle: gentle breathing bob ON TOP of the model's grounding offset.
+				a.bob += dt * 2.2;
+				a.model.root.position.y = (a.model.root.userData.baseY ?? 0) + (Math.sin(a.bob) + 1) * 0.03;
+				a.model.root.rotation.z = Math.sin(a.bob * 0.5) * 0.02;
+			}
 		}
 		if (this.weatherFx) {
 			const p = this.weatherFx.geometry.attributes.position as THREE.BufferAttribute;
@@ -548,7 +577,7 @@ export class BattleRenderer implements SceneSink {
 			p.needsUpdate = true;
 		}
 		const shake = this.fx.update(dt);
-		this.camera.position.lerp(this.camTarget, 1 - Math.pow(0.02, dt)).add(shake);
+		this.camera.position.lerp(this.camTarget, 1 - Math.pow(0.15, dt)).add(shake);
 		const look = new THREE.Vector3().copy(this.lookTarget);
 		this.camera.lookAt(look);
 		this.renderer.render(this.scene, this.camera);

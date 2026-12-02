@@ -49,3 +49,8 @@ input, select, textarea { background: #0f1628; color: var(--fg); border: 1px sol
 	#side { width: auto; flex: 1; border-left: 0; border-top: 1px solid var(--line); }
 	#panel:not([open]) { padding-bottom: 4px; }
 }
+header .spacer { flex: 1; }
+button.hdr { min-height: 32px; padding: 4px 12px; }
+button.warn { background: #6a2a2a; border-color: #8a3a3a; }
+button.wide { width: 100%; margin-top: 6px; }
+[hidden] { display: none !important; }

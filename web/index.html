@@ -12,6 +12,9 @@
 	<span id="status">offline</span>
 	<span id="user"></span>
 	<span id="searching"></span>
+	<span class="spacer"></span>
+	<button id="leave" class="hdr warn" hidden>Leave</button>
+	<button id="menu" class="hdr">Menu</button>
 </header>
 <main>
 	<section id="stage">
@@ -24,7 +27,7 @@
 	</section>
 </main>
 <details id="panel" open>
-	<summary>Play</summary>
+	<summary>Menu</summary>
 	<div class="row">
 		<button id="connect">Connect</button>
 		<input id="name" placeholder="Username" autocomplete="username">
@@ -52,7 +55,7 @@
 	<div class="row settings">
 		<label>Quality <select id="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select></label>
 		<label>Speed <input id="speed" type="range" min="0.5" max="3" step="0.25"></label>
-		<label><input id="cine" type="checkbox"> Cinematic camera</label>
+		<label><input id="cine" type="checkbox"> Cinematic camera (big moves only)</label>
 	</div>
 	<div id="pack" class="row"></div>
 </details>

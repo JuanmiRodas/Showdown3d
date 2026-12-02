@@ -27,10 +27,10 @@ const PACK_ROOT = (window as any).PS3D_PACK_ROOT || './pack/';
 // ------------------------------------------------------------------ settings
 const settings = loadSettings();
 function loadSettings() {
-	const d = { quality: 'medium' as QualityName, speed: 1, cinematic: true, name: '', format: 'gen9randombattle' };
-	try { return { ...d, ...JSON.parse(localStorage.getItem('ps3d-settings') || '{}') }; } catch { return d; }
+	const d = { quality: 'medium' as QualityName, speed: 1, cinematic: false, name: '', format: 'gen9randombattle' };
+	try { return { ...d, ...JSON.parse(localStorage.getItem('ps3d-settings-v2') || '{}') }; } catch { return d; }
 }
-function saveSettings() { try { localStorage.setItem('ps3d-settings', JSON.stringify(settings)); } catch {} }
+function saveSettings() { try { localStorage.setItem('ps3d-settings-v2', JSON.stringify(settings)); } catch {} }
 
 // ---------------------------------------------------------------------- HTTP
 const pending = new Map<string, (r: string) => void>();
@@ -106,9 +106,48 @@ function newBattle(isReplay: boolean) {
 	battle = new PS3DEngine.Battle({ debug: false, isReplay });
 	PS3DEngine.Scene3DAdapter.attach(battle, renderer!);
 	$('#log').innerHTML = '';
-	($('#panel') as HTMLDetailsElement).open = false;
+	setBattleUi(true);
 	return battle;
 }
+
+let forfeitArmed = 0;
+/** Leave the current battle (online: forfeit first if it is still running) or stop a demo/replay. */
+function leaveBattle() {
+	const btn = $('#leave');
+	if (roomid && battle && !battle.ended) {
+		// Two taps, because forfeiting cannot be undone (no browser confirm() in the WebView).
+		if (Date.now() - forfeitArmed > 3000) {
+			forfeitArmed = Date.now();
+			btn.textContent = 'Tap again to forfeit';
+			setTimeout(() => { btn.textContent = 'Leave'; }, 3000);
+			return;
+		}
+		client.forfeit(roomid);
+	}
+	if (roomid) client.leave(roomid);
+	roomid = '';
+	forfeitArmed = 0;
+	btn.textContent = 'Leave';
+	battle?.pause?.();
+	battle = null;
+	renderer?.clear();
+	$('#log').innerHTML = '';
+	renderControls(null);
+	setBattleUi(false);
+}
+
+function setBattleUi(inBattle: boolean) {
+	$('#leave').hidden = !inBattle;
+	($('#panel') as HTMLDetailsElement).open = !inBattle;
+}
+
+/** Android back button: leave the battle, else open the menu; false = let Android close the app. */
+(window as any).ps3dBack = () => {
+	if (battle) { leaveBattle(); return true; }
+	const panel = $('#panel') as HTMLDetailsElement;
+	if (!panel.open) { panel.open = true; return true; }
+	return false;
+};
 
 function feed(lines: string[]) {
 	for (const l of lines) battle.add(l);
@@ -119,7 +158,11 @@ function renderControls(req: any) {
 	lastRequest = req;
 	const box = $('#controls');
 	box.innerHTML = '';
-	if (!req || req.wait) { box.innerHTML = '<div class="hint">Waiting for opponent…</div>'; return; }
+	if (!req) {
+		box.innerHTML = battle ? '<div class="hint">Watching. Use Leave (top right) to stop.</div>' : '<div class="hint">Open Menu to connect and find a battle, or play an offline demo.</div>';
+		return;
+	}
+	if (req.wait) { box.innerHTML = '<div class="hint">Waiting for opponent…</div>'; return; }
 	const btn = (label: string, cls: string, onClick: () => void, disabled = false) => {
 		const b = document.createElement('button');
 		b.textContent = label; b.className = cls; b.disabled = disabled;
@@ -227,7 +270,16 @@ async function boot() {
 		canvas: $('#scene') as HTMLCanvasElement, hudRoot: $('#hud'), dex: PS3DEngine.Dex,
 		packRoot: PACK_ROOT, manifest, dracoPath: './draco/',
 		quality: settings.quality, animationSpeed: settings.speed, cinematic: settings.cinematic,
-		onLog: (args, kw) => { const t = formatLine(args, kw); if (t) log(t, args[0] === 'turn' ? 'turn' : ''); },
+		onLog: (args, kw) => {
+			const t = formatLine(args, kw);
+			if (t) log(t, args[0] === 'turn' ? 'turn' : '');
+			if (args[0] === 'win' || args[0] === 'tie') {
+				const box = $('#controls');
+				box.innerHTML = `<div class="hint">${t}</div>`;
+				const b = document.createElement('button'); b.className = 'wide'; b.textContent = 'Back to menu';
+				b.onclick = () => leaveBattle(); box.appendChild(b);
+			}
+		},
 		onModelResolved: (slot, r) => { if (r.reason !== 'exact') console.info(`[ps3d] ${slot}: ${r.reason} (tried ${r.tried.join(', ')})`); },
 	});
 
@@ -252,15 +304,18 @@ async function boot() {
 	$('#search').onclick = () => { settings.format = ($('#format') as HTMLSelectElement).value; saveSettings(); client.searchBattle(settings.format); };
 	$('#cancel').onclick = () => client.cancelSearch();
 	$('#forfeit').onclick = () => { if (roomid) client.forfeit(roomid); };
+	$('#leave').onclick = () => leaveBattle();
+	$('#menu').onclick = () => { const p = $('#panel') as HTMLDetailsElement; p.open = !p.open; };
+	setBattleUi(false);
 
 	const demos: Record<string, string[]> = (window as any).PS3D_DEMOS || {};
 	const demoSel = $('#demo') as HTMLSelectElement;
 	for (const k of Object.keys(demos)) demoSel.add(new Option(k, k));
-	$('#playdemo').onclick = () => { roomid = ''; renderControls(null); newBattle(true); feed(demos[demoSel.value]); };
+	$('#playdemo').onclick = () => { if (battle) leaveBattle(); newBattle(true); renderControls(null); feed(demos[demoSel.value]); };
 	$('#playlog').onclick = () => {
 		const text = ($('#replaylog') as HTMLTextAreaElement).value.trim();
 		if (!text) return;
-		roomid = ''; renderControls(null); newBattle(true); feed(text.split('\n').filter(l => l.startsWith('|')));
+		if (battle) leaveBattle(); newBattle(true); renderControls(null); feed(text.split('\n').filter(l => l.startsWith('|')));
 	};
 	(window as any).ps3d = { renderer, client, get battle() { return battle; } };
 	if (new URLSearchParams(location.search).has('autodemo') && demoSel.value) $('#playdemo').click();
