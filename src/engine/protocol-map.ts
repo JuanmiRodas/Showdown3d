@@ -54,6 +54,7 @@ export const PROTOCOL_VISUAL_MAP: Record<string, ProtocolVisual> = {
 	'-weather': { expect: ['weather'], visual: 'Weather particle system + lighting change' },
 	'-fieldstart': { expect: ['weather'], visual: 'Terrain / Trick Room / Gravity field effect' },
 	'-fieldend': { expect: ['weather'], visual: 'Field effect fades' },
+	'-fieldactivate': { expect: [], visual: 'Field-wide one-off (Perish Song, Court Change…) — ring pulse via move anim' },
 	'-sidestart': { expect: ['sideCondition'], visual: 'Hazards (Stealth Rock props, Spikes, Toxic Spikes, Web) / screens' },
 	'-sideend': { expect: ['sideCondition'], visual: 'Hazard/screen removed' },
 	'-swapsideconditions': { expect: [], visual: 'Court Change — re-place side props' },
