@@ -62,6 +62,20 @@ node tools/build-asset-manifest.mjs --dir <packRoot> --pack-id my-pack --out <pa
 Missing models fall back to a procedural placeholder — never to a remote URL.
 See `docs/ASSET-SOURCES.md` for the licensing assessment of every surveyed source.
 
+## Making a personal 3D pack (Pokemon-3D-api models)
+
+Needs Node.js 20+ and ~2 GB free disk. The models are Nintendo / Creatures / GAME FREAK
+property: build the pack for your own phone only and never publish it.
+
+```bash
+git clone https://github.com/JuanmiRodas/Showdown3d && cd Showdown3d && npm ci
+git clone --depth 1 https://github.com/Pokemon-3D-api/assets ../pokemon-3d-assets     # ~1 GB
+npm run make-pack -- --src ../pokemon-3d-assets --out showdown3d-pack.zip         # ~835 MB, 1,275 models
+```
+
+Options: `--only-animated` (≈240 models, much smaller), `--no-shiny`.
+Copy the zip to the phone, then in the app: **Play → Import pack (.zip)…**.
+
 ## Not yet verified
 
 * The Android project has **not been compiled** in this environment (no Android SDK / Google Maven access).
