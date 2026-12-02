@@ -119,7 +119,7 @@ function leaveBattle() {
 		if (Date.now() - forfeitArmed > 3000) {
 			forfeitArmed = Date.now();
 			btn.textContent = 'Tap again to forfeit';
-			setTimeout(() => { btn.textContent = 'Leave'; }, 3000);
+			setTimeout(() => { btn.textContent = 'Leave battle'; }, 3000);
 			return;
 		}
 		client.forfeit(roomid);
@@ -127,7 +127,7 @@ function leaveBattle() {
 	if (roomid) client.leave(roomid);
 	roomid = '';
 	forfeitArmed = 0;
-	btn.textContent = 'Leave';
+	btn.textContent = 'Leave battle';
 	battle?.pause?.();
 	battle = null;
 	renderer?.clear();
@@ -159,7 +159,7 @@ function renderControls(req: any) {
 	const box = $('#controls');
 	box.innerHTML = '';
 	if (!req) {
-		box.innerHTML = battle ? '<div class="hint">Watching. Use Leave (top right) to stop.</div>' : '<div class="hint">Open Menu to connect and find a battle, or play an offline demo.</div>';
+		box.innerHTML = battle ? '<div class="hint">Watching. Tap Leave battle below to stop.</div>' : '<div class="hint">Tap Menu below to connect and find a battle, or play an offline demo.</div>';
 		return;
 	}
 	if (req.wait) { box.innerHTML = '<div class="hint">Waiting for opponent…</div>'; return; }

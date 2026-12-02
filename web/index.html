@@ -12,9 +12,6 @@
 	<span id="status">offline</span>
 	<span id="user"></span>
 	<span id="searching"></span>
-	<span class="spacer"></span>
-	<button id="leave" class="hdr warn" hidden>Leave</button>
-	<button id="menu" class="hdr">Menu</button>
 </header>
 <main>
 	<section id="stage">
@@ -27,7 +24,7 @@
 	</section>
 </main>
 <details id="panel" open>
-	<summary>Menu</summary>
+	<summary hidden>Menu</summary>
 	<div class="row">
 		<button id="connect">Connect</button>
 		<input id="name" placeholder="Username" autocomplete="username">
@@ -59,6 +56,10 @@
 	</div>
 	<div id="pack" class="row"></div>
 </details>
+<nav id="bar">
+	<button id="menu">Menu</button>
+	<button id="leave" class="warn" hidden>Leave battle</button>
+</nav>
 <script src="dex-data.js"></script>
 <script src="demo-battles.js"></script>
 <script src="engine.js"></script>

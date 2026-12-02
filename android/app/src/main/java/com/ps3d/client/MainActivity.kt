@@ -11,6 +11,9 @@ import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import android.widget.FrameLayout
 import androidx.webkit.WebViewAssetLoader
 import java.io.File
 
@@ -45,7 +48,15 @@ class MainActivity : ComponentActivity() {
             .build()
 
         web = WebView(this)
-        setContentView(web)
+        // Android 15 draws apps edge-to-edge: pad the page so nothing sits under the
+        // status bar, camera cutout, navigation bar or keyboard.
+        val root = FrameLayout(this).apply { setBackgroundColor(0xFF0F1420.toInt()); addView(web) }
+        setContentView(root)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
         with(web.settings) {
             javaScriptEnabled = true
             domStorageEnabled = true
