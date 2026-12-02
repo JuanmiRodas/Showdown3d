@@ -15,7 +15,19 @@ android {
         versionName = "0.1.0-poc"
     }
 
+    signingConfigs {
+        // Fixed, non-secret debug key committed to the repo so every CI build can
+        // update the previous install (a fresh random key would force an uninstall).
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
+        debug { signingConfig = signingConfigs.getByName("debug") }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
