@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Showdown 3D — proof of concept</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+	<b class="brand">Showdown 3D</b>
+	<span id="status">offline</span>
+	<span id="user"></span>
+	<span id="searching"></span>
+</header>
+<main>
+	<section id="stage">
+		<canvas id="scene"></canvas>
+		<div id="hud"></div>
+	</section>
+	<section id="side">
+		<div id="controls"><div class="hint">Connect and search for a battle, or play an offline demo.</div></div>
+		<div id="log"></div>
+	</section>
+</main>
+<details id="panel" open>
+	<summary>Play</summary>
+	<div class="row">
+		<button id="connect">Connect</button>
+		<input id="name" placeholder="Username" autocomplete="username">
+		<input id="pass" type="password" placeholder="Password (registered names only)" autocomplete="current-password">
+		<button id="login" disabled>Log in</button>
+	</div>
+	<div class="row">
+		<select id="format">
+			<option value="gen9randombattle">[Gen 9] Random Battle</option>
+			<option value="gen9randomdoublesbattle">[Gen 9] Random Doubles</option>
+			<option value="gen8randombattle">[Gen 8] Random Battle</option>
+			<option value="gen7randombattle">[Gen 7] Random Battle</option>
+		</select>
+		<button id="search" disabled>Find battle</button>
+		<button id="cancel">Cancel</button>
+		<button id="forfeit" disabled>Forfeit</button>
+	</div>
+	<div class="row">
+		<select id="demo"></select><button id="playdemo">Play offline demo</button>
+	</div>
+	<div class="row">
+		<textarea id="replaylog" rows="2" placeholder="Paste a Showdown replay .log here"></textarea>
+		<button id="playlog">Play log</button>
+	</div>
+	<div class="row settings">
+		<label>Quality <select id="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select></label>
+		<label>Speed <input id="speed" type="range" min="0.5" max="3" step="0.25"></label>
+		<label><input id="cine" type="checkbox"> Cinematic camera</label>
+	</div>
+	<div id="pack" class="row"></div>
+</details>
+<script src="dex-data.js"></script>
+<script src="demo-battles.js"></script>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
