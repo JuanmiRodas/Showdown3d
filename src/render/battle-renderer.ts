@@ -11,6 +11,7 @@ import { FxPlayer } from './effects/fx-player';
 import { effectForMove, OTHER_EFFECTS, type EffectSpec } from './effects/move-effects';
 import { QUALITY, type QualityName } from './quality';
 import { HudLayer } from './hud';
+import { Stage, type EnvironmentName } from './stage';
 
 export interface RendererOptions {
 	canvas: HTMLCanvasElement;
@@ -35,16 +36,12 @@ interface Actor {
 	sub: THREE.Object3D | null;
 	baseScale: number;
 	bob: number;
+	/** Seconds until the next status particle puff. */
+	statusT: number;
 }
 
-const ENVIRONMENTS = {
-	meadow: { sky: [0x8ec9ff, 0xe6f4ff], ground: 0x6fae5a, pad: 0xcfe6b0 },
-	cave: { sky: [0x2a2633, 0x4a4256], ground: 0x5a4c40, pad: 0x8a7a66 },
-	beach: { sky: [0x7fd6ff, 0xfff3d6], ground: 0xe8d39a, pad: 0xf7ebc4 },
-	night: { sky: [0x0d1b3d, 0x2b3d6b], ground: 0x2e4a3a, pad: 0x5a7a66 },
-	stadium: { sky: [0x9aa6c0, 0xe0e6f0], ground: 0x8a8f9a, pad: 0xd9dde6 },
-};
-export type EnvironmentName = keyof typeof ENVIRONMENTS;
+export type { EnvironmentName } from './stage';
+
 
 export class BattleRenderer implements SceneSink {
 	readonly scene = new THREE.Scene();
@@ -63,8 +60,9 @@ export class BattleRenderer implements SceneSink {
 	private weatherFx: THREE.Points | null = null;
 	private weatherKind = '';
 	private sideProps: Record<string, THREE.Object3D> = {};
-	private ground!: THREE.Mesh;
-	private sun!: THREE.DirectionalLight;
+	private stage!: Stage;
+	private get ground() { return this.stage.ground; }
+	private get sun() { return this.stage.sun; }
 	private lastFrame = 0;
 	quality: QualityName;
 	speed: number;
@@ -87,7 +85,8 @@ export class BattleRenderer implements SceneSink {
 		this.fx.particleScale = q.particles;
 		this.fx.speed = this.speed;
 		this.hud = new HudLayer(o.hudRoot);
-		this.buildStage('meadow');
+		this.stage = new Stage(this.scene, q.shadows, q.shadowMapSize, s => this.sideCenter(s));
+		this.stage.build('meadow', q.particles);
 		this.camera.position.copy(this.camHome);
 		this.camera.lookAt(this.camLook);
 		this.resize();
@@ -100,7 +99,7 @@ export class BattleRenderer implements SceneSink {
 		const p = QUALITY[q];
 		this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, p.pixelRatioCap));
 		this.renderer.shadowMap.enabled = p.shadows;
-		this.sun.castShadow = p.shadows;
+		this.stage.setShadows(p.shadows);
 		this.fx.particleScale = p.particles;
 		if (this.weatherKind) this.setWeather(this.weatherKind, true);
 	}
@@ -109,31 +108,11 @@ export class BattleRenderer implements SceneSink {
 
 	// ------------------------------------------------------------------ stage
 
-	buildStage(env: EnvironmentName) {
-		const e = ENVIRONMENTS[env];
-		const sky = new THREE.Mesh(new THREE.SphereGeometry(80, 32, 16), new THREE.ShaderMaterial({
-			side: THREE.BackSide, depthWrite: false,
-			uniforms: { a: { value: new THREE.Color(e.sky[0]) }, b: { value: new THREE.Color(e.sky[1]) } },
-			vertexShader: 'varying vec3 p; void main(){ p = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-			fragmentShader: 'uniform vec3 a; uniform vec3 b; varying vec3 p; void main(){ gl_FragColor = vec4(mix(b,a,clamp(p.y*1.6,0.,1.)),1.); }',
-		}));
-		this.scene.add(sky);
-		this.scene.add(new THREE.HemisphereLight(0xffffff, 0x445533, 1.4));
-		this.sun = new THREE.DirectionalLight(0xffffff, 2.2);
-		this.sun.position.set(6, 12, 6);
-		this.sun.castShadow = QUALITY[this.quality].shadows;
-		this.sun.shadow.mapSize.setScalar(QUALITY[this.quality].shadowMapSize);
-		Object.assign(this.sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 });
-		this.scene.add(this.sun);
-		this.ground = new THREE.Mesh(new THREE.CircleGeometry(40, 64), new THREE.MeshStandardMaterial({ color: e.ground, roughness: 1 }));
-		this.ground.rotation.x = -Math.PI / 2; this.ground.receiveShadow = true;
-		this.scene.add(this.ground);
-		for (const side of [0, 1] as const) {
-			const pad = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.3, 0.12, 48), new THREE.MeshStandardMaterial({ color: e.pad, roughness: 0.9 }));
-			const c = this.sideCenter(side);
-			pad.position.set(c.x, 0.06, c.z); pad.receiveShadow = true;
-			this.scene.add(pad);
-		}
+	/** Rebuild the battlefield (sky, lights, ground, platforms, scenery). */
+	setEnvironment(env: EnvironmentName) {
+		if (this.stage.env === env && this.stage.group.children.length) return;
+		this.stage.build(env, QUALITY[this.quality].particles);
+		if (this.weatherKind) this.setWeather(this.weatherKind, true);
 	}
 
 	/** Which side ids are drawn far (follows the engine's viewpoint). */
@@ -195,7 +174,7 @@ export class BattleRenderer implements SceneSink {
 		case 'reset':
 			this.clear();
 			return;
-		case 'field': this.activeCount = c.activeCount; return;
+		case 'field': this.activeCount = c.activeCount; this.resize(); return;
 		case 'teamPreview': return;
 		case 'summon': {
 			const existing = this.actors.get(c.mon.slot);
@@ -391,7 +370,7 @@ export class BattleRenderer implements SceneSink {
 		if (view.far) this.farSides.add(view.slot.slice(0, 2)); else this.farSides.delete(view.slot.slice(0, 2));
 		const opp = this.sideCenter(view.far ? 0 : 1);
 		holder.lookAt(opp.x, 0, opp.z);
-		const actor: Actor = { view, holder, model, mixer: null, idle: null, sub: null, baseScale: view.dynamaxed ? 2.2 : 1, bob: Math.random() * 10 };
+		const actor: Actor = { view, holder, model, mixer: null, idle: null, sub: null, baseScale: view.dynamaxed ? 2.2 : 1, bob: Math.random() * 10, statusT: 0 };
 		holder.scale.setScalar(actor.baseScale);
 		if (model.clips.length && QUALITY[this.quality].skeletalAnimation) {
 			actor.mixer = new THREE.AnimationMixer(model.root);
@@ -502,7 +481,7 @@ export class BattleRenderer implements SceneSink {
 		if (this.weatherFx) { this.scene.remove(this.weatherFx); this.weatherFx.geometry.dispose(); (this.weatherFx.material as THREE.Material).dispose(); this.weatherFx = null; }
 		this.weatherKind = w;
 		const id = w.toLowerCase().replace(/[^a-z]/g, '');
-		this.sun.intensity = id.includes('sun') ? 3.6 : id ? 1.4 : 2.2;
+		this.sun.intensity = this.stage.sunBase * (id.includes('sun') || id === 'desolateland' ? 1.5 : id ? 0.6 : 1);
 		const conf: Record<string, [number, number, number]> = { // color, size, fall speed
 			raindance: [0x9fc8ff, 0.06, 14], primordialsea: [0x7fa8ff, 0.07, 18], sandstorm: [0xd8b878, 0.07, 3],
 			hail: [0xffffff, 0.1, 6], snow: [0xffffff, 0.09, 1.5], snowscape: [0xffffff, 0.09, 1.5],
@@ -576,11 +555,34 @@ export class BattleRenderer implements SceneSink {
 			}
 			p.needsUpdate = true;
 		}
+		this.updateStatusFx(dt);
 		const shake = this.fx.update(dt);
 		this.camera.position.lerp(this.camTarget, 1 - Math.pow(0.15, dt)).add(shake);
 		const look = new THREE.Vector3().copy(this.lookTarget);
 		this.camera.lookAt(look);
 		this.renderer.render(this.scene, this.camera);
+	}
+
+	/** Persistent status visuals: burn embers, poison bubbles, paralysis sparks, sleep Zs, freeze tint. */
+	private updateStatusFx(dt: number) {
+		for (const a of this.actors.values()) {
+			const st = a.view.fainted ? '' : a.view.status;
+			const frozen = st === 'frz';
+			if (a.model.root.userData.frozen !== frozen) { a.model.root.userData.frozen = frozen; setEmissive(a.model.root, frozen ? 0x2a5a8a : 0); }
+			if (!st || frozen) continue;
+			a.statusT -= dt * this.speed;
+			if (a.statusT > 0) continue;
+			const h = this.heightOf(a);
+			const at = a.holder.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.6, h * (0.3 + Math.random() * 0.5), 0));
+			if (st === 'slp') {
+				a.statusT = 1.4;
+				void this.fx.text(a.holder.position.clone().add(new THREE.Vector3(0.4, h + 0.2, 0)), 'z', '#cfe3ff', 1.3);
+			} else {
+				a.statusT = st === 'par' ? 0.9 : 0.5;
+				const [c] = this.statusColors(st);
+				void this.fx.burst(at, c, st === 'par' ? 8 : 5, st === 'par' ? 0.5 : 0.25, 0.7, st === 'par' ? 0 : 0.8);
+			}
+		}
 	}
 
 	resize() {
@@ -590,7 +592,9 @@ export class BattleRenderer implements SceneSink {
 		this.camera.aspect = w / h;
 		// Portrait: pull camera back so both sides fit.
 		const portrait = h > w;
-		this.camHome.set(portrait ? 6.5 : 5.2, portrait ? 5 : 3.6, portrait ? 12.5 : 9.4);
+		// Doubles/triples need a wider shot so all active Pokémon stay in frame.
+		const wide = this.activeCount > 1 ? 1.28 : 1;
+		this.camHome.set((portrait ? 6.5 : 5.2) * wide, (portrait ? 5 : 3.6) * wide, (portrait ? 12.5 : 9.4) * wide);
 		this.camTarget.copy(this.camHome);
 		this.camera.fov = portrait ? 55 : 42;
 		this.camera.updateProjectionMatrix();

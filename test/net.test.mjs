@@ -12,7 +12,7 @@ function make() {
 	const ev = { lines: [], reqs: [], sent: [], http: [] };
 	const c = new ShowdownClient({
 		challstr: x => (ev.challstr = x), user: (n, named) => (ev.user = [n, named]),
-		battleStart: id => (ev.start = id), battleLines: (id, l) => ev.lines.push(...l), request: (id, r) => ev.reqs.push(r),
+		battleStart: id => (ev.start = id), challenges: (f, t) => (ev.ch = [f, t]), battleLines: (id, l) => ev.lines.push(...l), request: (id, r) => ev.reqs.push(r),
 	}, async (url, form) => { ev.http.push([url, form]); return form.act === 'getassertion' ? 'ASSERTION123' : ']{"actionsuccess":true,"assertion":"A2"}'; });
 	c.send = m => ev.sent.push(m);
 	return { c, ev };
@@ -53,4 +53,17 @@ test('choices and searching use the official command syntax', () => {
 	c.searchBattle('gen9randombattle');
 	c.choose('battle-x-1', 'move 1 terastallize', 7);
 	assert.deepEqual(ev.sent, ['|/utm null', '|/search gen9randombattle', 'battle-x-1|/choose move 1 terastallize|7']);
+});
+
+test('challenges via PM (current server) and accept/reject commands', async () => {
+	const { c, ev } = make();
+	c.receive('|updateuser| Juanmi|1|1|{}');
+	c.receive('|pm| Bob| Juanmi|/challenge gen9randombattle|gen9randombattle||Accept|Reject');
+	assert.deepEqual(ev.ch[0], { bob: { name: 'Bob', format: 'gen9randombattle' } });
+	c.receive('|pm| Bob| Juanmi|/challenge');
+	assert.deepEqual(ev.ch[0], {});
+	c.receive('|pm| Juanmi| Alice|/challenge gen9randomdoublesbattle|||');
+	assert.deepEqual(ev.ch[1], { name: 'Alice', format: 'gen9randomdoublesbattle' });
+	c.acceptChallenge('Bob'); c.challenge('Alice', 'gen9randombattle');
+	assert.deepEqual(ev.sent.slice(-4), ['|/utm null', '|/accept Bob', '|/utm null', '|/challenge Alice, gen9randombattle']);
 });

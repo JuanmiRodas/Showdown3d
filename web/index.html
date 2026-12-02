@@ -43,6 +43,14 @@
 		<button id="forfeit" disabled>Forfeit</button>
 	</div>
 	<div class="row">
+		<input id="chuser" placeholder="Username to challenge">
+		<button id="challenge">Challenge</button>
+	</div>
+	<div class="row">
+		<input id="replayurl" placeholder="Replay link (replay.pokemonshowdown.com/…)">
+		<button id="openreplay">Watch replay</button>
+	</div>
+	<div class="row">
 		<select id="demo"></select><button id="playdemo">Play offline demo</button>
 	</div>
 	<div class="row">
@@ -52,15 +60,18 @@
 	<div class="row settings">
 		<label>Quality <select id="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select></label>
 		<label>Speed <input id="speed" type="range" min="0.5" max="3" step="0.25"></label>
+		<label>Battlefield <select id="field"><option value="auto">Random</option></select></label>
 		<label><input id="cine" type="checkbox"> Cinematic camera (big moves only)</label>
 	</div>
 	<div id="pack" class="row"></div>
 </details>
+<div id="challenges" hidden></div>
 <nav id="bar">
 	<button id="menu">Menu</button>
 	<button id="leave" class="warn" hidden>Leave battle</button>
 </nav>
 <script src="dex-data.js"></script>
+<script src="battle-text.js"></script>
 <script src="demo-battles.js"></script>
 <script src="engine.js"></script>
 <script src="app.js"></script>

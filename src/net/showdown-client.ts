@@ -27,6 +27,8 @@ export interface ClientEvents {
 	request(roomid: string, req: any): void;
 	popup(msg: string): void;
 	search(state: any): void;
+	/** Incoming challenges (userid → format) and the one we sent, if any. */
+	challenges(from: Record<string, { name: string; format: string }>, to: { name: string; format: string } | null): void;
 }
 
 export const DEFAULT_SERVER = 'wss://sim3.psim.us/showdown/websocket';
@@ -37,6 +39,8 @@ export class ShowdownClient {
 	challstr = '';
 	userName = '';
 	private queue: string[] = [];
+	challengesFrom: Record<string, { name: string; format: string }> = {};
+	challengeTo: { name: string; format: string } | null = null;
 
 	constructor(private on: Partial<ClientEvents>, private http: HttpPost, private url = DEFAULT_SERVER) {}
 
@@ -76,8 +80,37 @@ export class ShowdownClient {
 			case 'popup': this.on.popup?.(parts.slice(1).join('|').replace(/\|\|/g, '\n')); break;
 			case 'nametaken': this.on.popup?.(`Name taken: ${parts.slice(2).join('|')}`); break;
 			case 'updatesearch': try { this.on.search?.(JSON.parse(parts.slice(1).join('|'))); } catch {} break;
+			case 'pm': this.receivePm(parts[1], parts[2], parts.slice(3).join('|')); break;
+			case 'updatechallenges': {
+				// Older servers: {"challengesFrom":{userid:format},"challengeTo":{to,format}|null}
+				try {
+					const j = JSON.parse(parts.slice(1).join('|'));
+					this.challengesFrom = {};
+					for (const [id, f] of Object.entries(j.challengesFrom || {})) this.challengesFrom[id] = { name: id, format: String(f) };
+					this.challengeTo = j.challengeTo ? { name: j.challengeTo.to, format: j.challengeTo.format } : null;
+					this.on.challenges?.(this.challengesFrom, this.challengeTo);
+				} catch {}
+				break;
+			}
 			}
 		}
+	}
+
+	/** Current servers send challenge state as a PM: "/challenge FORMAT|…" (bare "/challenge" = none). */
+	private receivePm(sender: string, receiver: string, message: string) {
+		if (!message.startsWith('/challenge')) return;
+		const id = (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, '');
+		const clean = (n: string) => n.trim().replace(/^[ +%@#&~*]/, '');
+		const format = message.slice('/challenge'.length).trim().split('|')[0];
+		const me = id(this.userName);
+		if (id(clean(receiver)) === me) {
+			const from = clean(sender);
+			if (format) this.challengesFrom[id(from)] = { name: from, format };
+			else delete this.challengesFrom[id(from)];
+		} else if (id(clean(sender)) === me) {
+			this.challengeTo = format ? { name: clean(receiver), format } : null;
+		} else return;
+		this.on.challenges?.(this.challengesFrom, this.challengeTo);
 	}
 
 	private receiveBattle(roomid: string, lines: string[]) {
@@ -123,6 +156,11 @@ export class ShowdownClient {
 		this.send(`|/search ${format}`);
 	}
 	cancelSearch() { this.send('|/cancelsearch'); }
+	/** Random formats only for now (no team builder yet): team = null. */
+	challenge(user: string, format: string, packedTeam = 'null') { this.send(`|/utm ${packedTeam}`); this.send(`|/challenge ${user}, ${format}`); }
+	acceptChallenge(user: string, packedTeam = 'null') { this.send(`|/utm ${packedTeam}`); this.send(`|/accept ${user}`); }
+	rejectChallenge(user: string) { this.send(`|/reject ${user}`); }
+	cancelChallenge(user: string) { this.send(`|/cancelchallenge ${user}`); }
 	choose(roomid: string, choice: string, rqid?: number) { this.send(`${roomid}|/choose ${choice}${rqid ? '|' + rqid : ''}`); }
 	forfeit(roomid: string) { this.send(`${roomid}|/forfeit`); }
 	leave(roomid: string) { this.send(`|/leave ${roomid}`); }

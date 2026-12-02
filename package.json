@@ -5,7 +5,7 @@
   "description": "Pok\u00e9mon Showdown 3D Android client \u2014 engine bridge, 3D renderer and proof of concept",
   "license": "AGPL-3.0-or-later",
   "scripts": {
-    "build": "node tools/build.mjs && node tools/gen-dex-data.mjs && node tools/gen-demos.mjs",
+    "build": "node tools/build.mjs && node tools/gen-dex-data.mjs && node tools/gen-text-data.mjs && node tools/gen-demos.mjs",
     "test": "npm run build && node --test test/*.test.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "android:web": "npm run build && node tools/copy-web-to-android.mjs",

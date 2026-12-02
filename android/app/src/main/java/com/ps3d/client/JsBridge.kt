@@ -47,6 +47,27 @@ class JsBridge(private val activity: MainActivity, private val web: WebView) {
         }
     }
 
+    /** GET for replay logs only (replay.pokemonshowdown.com). */
+    @JavascriptInterface
+    fun httpGet(url: String, callbackId: String) {
+        val u = URL(url)
+        if (u.protocol != "https" || u.host != "replay.pokemonshowdown.com") {
+            reply(callbackId, ";;blocked host")
+            return
+        }
+        thread(name = "ps-http-get") {
+            val body = try {
+                (u.openConnection() as HttpURLConnection).run {
+                    connectTimeout = 15000; readTimeout = 20000
+                    if (responseCode in 200..299) inputStream.bufferedReader().use { it.readText() } else ";;HTTP $responseCode"
+                }
+            } catch (e: Exception) {
+                ";;network error: ${e.message}"
+            }
+            reply(callbackId, body)
+        }
+    }
+
     @JavascriptInterface
     fun assetPackStatus(): String = activity.packs.statusJson()
 

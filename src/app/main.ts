@@ -9,12 +9,14 @@
  */
 import { BattleRenderer } from '../render/battle-renderer';
 import type { QualityName } from '../render/quality';
+import { ENVIRONMENT_NAMES, pickEnvironment, type EnvironmentName } from '../render/stage';
 import { ShowdownClient, type HttpPost } from '../net/showdown-client';
 import type { AssetManifest } from '../assets/asset-manager';
 
 declare const PS3DEngine: any;
 declare const AndroidBridge: undefined | {
 	httpPost(url: string, formJson: string, callbackId: string): void;
+	httpGet(url: string, callbackId: string): void;
 	assetPackStatus(): string;
 	startAssetDownload(indexUrl: string): void;
 	importAssetPackZip(): void;
@@ -27,7 +29,7 @@ const PACK_ROOT = (window as any).PS3D_PACK_ROOT || './pack/';
 // ------------------------------------------------------------------ settings
 const settings = loadSettings();
 function loadSettings() {
-	const d = { quality: 'medium' as QualityName, speed: 1, cinematic: false, name: '', format: 'gen9randombattle' };
+	const d = { quality: 'medium' as QualityName, speed: 1, cinematic: false, name: '', format: 'gen9randombattle', field: 'auto' as 'auto' | EnvironmentName };
 	try { return { ...d, ...JSON.parse(localStorage.getItem('ps3d-settings-v2') || '{}') }; } catch { return d; }
 }
 function saveSettings() { try { localStorage.setItem('ps3d-settings-v2', JSON.stringify(settings)); } catch {} }
@@ -42,6 +44,54 @@ const http: HttpPost = (url, form) => {
 	}
 	return fetch(url, { method: 'POST', body: new URLSearchParams(form), credentials: 'omit' }).then(r => r.text());
 };
+
+/** GET (replay logs). Android: native, host-allowlisted; desktop: fetch. */
+function httpGet(url: string): Promise<string> {
+	if (typeof AndroidBridge !== 'undefined') {
+		const id = Math.random().toString(36).slice(2);
+		return new Promise(res => { pending.set(id, res); AndroidBridge.httpGet(url, id); });
+	}
+	return fetch(url, { credentials: 'omit' }).then(r => (r.ok ? r.text() : `;;HTTP ${r.status}`));
+}
+
+/** Accepts a replay link or id: replay.pokemonshowdown.com/gen9ou-123[-pw…] → its .log */
+async function openReplay(input: string) {
+	const m = /(?:replay\.pokemonshowdown\.com\/)?([a-z0-9]+-[a-z0-9-]+?)(?:\.(?:log|json))?(?:[?#].*)?$/i.exec(input.trim());
+	if (!m) { log('That does not look like a Showdown replay link.', 'sys'); return; }
+	log('Loading replay…', 'sys');
+	const text = await httpGet(`https://replay.pokemonshowdown.com/${m[1]}.log`);
+	if (text.startsWith(';;') || !text.includes('|')) { log(`Could not load the replay (${text.slice(2) || 'empty'}).`, 'sys'); return; }
+	if (battle) leaveBattle();
+	newBattle(true, m[1]);
+	renderControls(null);
+	feed(text.split('\n').filter(l => l.startsWith('|')));
+}
+
+const RANDOM_FORMAT = /random|challengecup|hackmonscup/;
+
+function renderChallenges(from: Record<string, { name: string; format: string }>, to: { name: string; format: string } | null) {
+	const box = $('#challenges');
+	box.innerHTML = '';
+	for (const [, ch] of Object.entries(from)) {
+		const row = document.createElement('div'); row.className = 'challenge';
+		const text = document.createElement('span'); text.textContent = `${ch.name} challenges you: ${ch.format}`;
+		row.appendChild(text);
+		if (RANDOM_FORMAT.test(ch.format)) {
+			const ok = document.createElement('button'); ok.textContent = 'Accept'; ok.onclick = () => client.acceptChallenge(ch.name); row.appendChild(ok);
+		} else {
+			const n = document.createElement('small'); n.textContent = ' (needs a team — team builder coming)'; text.appendChild(n);
+		}
+		const no = document.createElement('button'); no.textContent = 'Reject'; no.className = 'warn'; no.onclick = () => client.rejectChallenge(ch.name); row.appendChild(no);
+		box.appendChild(row);
+	}
+	if (to) {
+		const row = document.createElement('div'); row.className = 'challenge';
+		const text = document.createElement('span'); text.textContent = `Waiting for ${to.name} (${to.format})…`; row.appendChild(text);
+		const cancel = document.createElement('button'); cancel.textContent = 'Cancel'; cancel.onclick = () => client.cancelChallenge(to.name); row.appendChild(cancel);
+		box.appendChild(row);
+	}
+	box.hidden = !box.children.length;
+}
 
 // -------------------------------------------------------------- asset pack
 async function loadManifest(): Promise<AssetManifest | null> {
@@ -67,44 +117,38 @@ function log(html: string, cls = '') {
 	el.scrollTop = el.scrollHeight;
 }
 
-/** Small English formatter for the PoC log (full localized text: Phase 5, official BattleTextParser). */
-function formatLine(args: string[], kw: Record<string, string>): string | null {
-	const name = (s: string) => (s || '').replace(/^p\d[a-z]?: /, '');
-	const from = kw.from ? ` (${kw.from.replace(/^(item|ability|move): /, '')})` : '';
-	switch (args[0]) {
-	case 'move': return `${name(args[1])} used ${args[2]}!`;
-	case 'switch': case 'drag': return `${name(args[1])} was sent out (${args[2].split(',')[0]}).`;
-	case '-damage': return `${name(args[1])} → ${args[2]}${from}`;
-	case '-heal': return `${name(args[1])} healed → ${args[2]}${from}`;
-	case 'faint': return `${name(args[1])} fainted!`;
-	case '-supereffective': return `It's super effective!`;
-	case '-resisted': return `It's not very effective…`;
-	case '-crit': return 'A critical hit!';
-	case '-miss': return `${name(args[1])}'s attack missed!`;
-	case '-immune': return `It doesn't affect ${name(args[1])}…`;
-	case '-status': return `${name(args[1])} is now ${args[2]}.`;
-	case '-boost': return `${name(args[1])}'s ${args[2]} rose ${args[3]}.`;
-	case '-unboost': return `${name(args[1])}'s ${args[2]} fell ${args[3]}.`;
-	case '-weather': return args[1] === 'none' ? 'The weather cleared.' : kw.upkeep ? null : `Weather: ${args[1]}${from}`;
-	case '-terastallize': return `${name(args[1])} terastallized into the ${args[2]} type!`;
-	case '-mega': return `${name(args[1])} Mega Evolved!`;
-	case '-sidestart': return `${args[2].replace('move: ', '')} on ${args[1].replace(/^p\d: /, '')}'s side.`;
-	case 'turn': return `— Turn ${args[1]} —`;
-	case 'win': return `${args[1]} won the battle!`;
-	case 'tie': return 'The battle ended in a tie.';
-	case '-ability': return `[${name(args[1])}'s ${args[2]}]`;
-	case '-item': return `${name(args[1])}'s ${args[2]} was revealed.`;
-	case '-enditem': return `${name(args[1])}'s ${args[2]} was used up.`;
-	case 'cant': return `${name(args[1])} can't move (${args[2]}).`;
-	case '-fail': return 'But it failed!';
-	default: return null;
+let textParser: any = null;
+
+/** Official Showdown battle text (BattleTextParser + BattleText.en), rendered into the log. */
+function logLine(args: string[], kw: Record<string, string>) {
+	if (!textParser) return;
+	if (args[0] === 'turn') { log(`Turn ${args[1]}`, 'turn'); return; }
+	let text: string | null;
+	try { text = textParser.parseArgs(args, kw, true); } catch { text = null; }
+	if (!text) return;
+	const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+	for (const raw of text.split('\n')) {
+		if (!raw.trim()) continue;
+		const html = esc(raw.trim()).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+		logHtml(html, raw.startsWith('  ') ? 'minor' : '');
 	}
 }
 
-function newBattle(isReplay: boolean) {
+function logHtml(html: string, cls = '') {
+	const el = $('#log');
+	const div = document.createElement('div');
+	if (cls) div.className = cls;
+	div.innerHTML = html;
+	el.appendChild(div);
+	el.scrollTop = el.scrollHeight;
+}
+
+function newBattle(isReplay: boolean, key = '') {
+	renderer?.setEnvironment(settings.field === 'auto' ? pickEnvironment(key || String(Date.now())) : settings.field);
 	battle?.destroy?.();
 	battle = new PS3DEngine.Battle({ debug: false, isReplay });
 	PS3DEngine.Scene3DAdapter.attach(battle, renderer!);
+	textParser = new PS3DEngine.BattleTextParser('p1');
 	$('#log').innerHTML = '';
 	setBattleUi(true);
 	return battle;
@@ -234,13 +278,14 @@ const client = new ShowdownClient({
 	challstr: () => { $('#login').removeAttribute('disabled'); },
 	user: (n, named) => { $('#user').textContent = named ? n : `${n} (guest)`; $('#search').toggleAttribute('disabled', !named); },
 	popup: m => log(m, 'sys'),
+	challenges: (f, t) => renderChallenges(f, t),
 	search: s => { $('#searching').textContent = s?.searching?.length ? `Searching ${s.searching.join(', ')}…` : ''; },
-	battleStart: id => { roomid = id; newBattle(false); log(`Joined ${id}`, 'sys'); $('#forfeit').removeAttribute('disabled'); },
+	battleStart: id => { roomid = id; newBattle(false, id); log(`Joined ${id}`, 'sys'); $('#forfeit').removeAttribute('disabled'); },
 	battleLines: (id, lines) => { if (id !== roomid) return; feed(lines); },
 	request: (id, req) => {
 		if (id !== roomid) return;
 		// Same as the official client: the player's own side is drawn near the camera.
-		if (req.side?.id && battle) battle.setViewpoint(req.side.id);
+		if (req.side?.id && battle) { battle.setViewpoint(req.side.id); if (textParser) textParser.perspective = req.side.id; }
 		renderControls(req);
 	},
 }, http);
@@ -271,11 +316,10 @@ async function boot() {
 		packRoot: PACK_ROOT, manifest, dracoPath: './draco/',
 		quality: settings.quality, animationSpeed: settings.speed, cinematic: settings.cinematic,
 		onLog: (args, kw) => {
-			const t = formatLine(args, kw);
-			if (t) log(t, args[0] === 'turn' ? 'turn' : '');
+			logLine(args, kw);
 			if (args[0] === 'win' || args[0] === 'tie') {
 				const box = $('#controls');
-				box.innerHTML = `<div class="hint">${t}</div>`;
+				box.innerHTML = `<div class="hint">${args[0] === 'win' ? `${args[1]} won the battle!` : 'The battle ended in a tie.'}</div>`;
 				const b = document.createElement('button'); b.className = 'wide'; b.textContent = 'Back to menu';
 				b.onclick = () => leaveBattle(); box.appendChild(b);
 			}
@@ -289,6 +333,10 @@ async function boot() {
 	$('#speed').oninput = e => { settings.speed = +(e.target as HTMLInputElement).value; renderer!.setSpeed(settings.speed); saveSettings(); };
 	($('#cine') as HTMLInputElement).checked = settings.cinematic;
 	$('#cine').onchange = e => { settings.cinematic = (e.target as HTMLInputElement).checked; renderer!.cinematic = settings.cinematic; saveSettings(); };
+	const fieldSel = $('#field') as HTMLSelectElement;
+	for (const env of ENVIRONMENT_NAMES) fieldSel.add(new Option(env[0].toUpperCase() + env.slice(1), env));
+	fieldSel.value = settings.field;
+	fieldSel.onchange = () => { settings.field = fieldSel.value as any; saveSettings(); if (settings.field !== 'auto') renderer!.setEnvironment(settings.field); };
 	($('#name') as HTMLInputElement).value = settings.name;
 	($('#format') as HTMLSelectElement).value = settings.format;
 
@@ -303,6 +351,12 @@ async function boot() {
 	};
 	$('#search').onclick = () => { settings.format = ($('#format') as HTMLSelectElement).value; saveSettings(); client.searchBattle(settings.format); };
 	$('#cancel').onclick = () => client.cancelSearch();
+	$('#challenge').onclick = () => {
+		const user = ($('#chuser') as HTMLInputElement).value.trim();
+		const format = ($('#format') as HTMLSelectElement).value;
+		if (user) client.challenge(user, format);
+	};
+	$('#openreplay').onclick = () => void openReplay(($('#replayurl') as HTMLInputElement).value);
 	$('#forfeit').onclick = () => { if (roomid) client.forfeit(roomid); };
 	$('#leave').onclick = () => leaveBattle();
 	$('#menu').onclick = () => { const p = $('#panel') as HTMLDetailsElement; p.open = !p.open; };
