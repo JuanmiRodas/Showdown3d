@@ -11,7 +11,7 @@ which you download separately; this script only selects files and clips.
     python3 convert_trinity.py --lumiose <Lumiose-Toolkit dir> --src <dir containing pmXXXX folders>
                                --out <output dir> [--game sv] [--texture-size 1024] [--only 25,6,...]
 
-Status: written but not yet run end-to-end; check the first few GLBs before batch use.
+Tested on Pikachu (pm0025): textures, skeleton and all 7 battle clips render in the app.
 
 Output: <out>/<pm>_<form>_<variant>.glb (variant = normal | shiny) + convert-log.json.
 Game files are Nintendo / Game Freak property: personal use only, never publish
@@ -56,6 +56,7 @@ def main():
     ap.add_argument('--texture-size', type=int, default=1024)
     ap.add_argument('--only', default='', help='comma-separated dex numbers')
     ap.add_argument('--no-shiny', action='store_true')
+    ap.add_argument('--base-only', action='store_true', help='only the default form (pmNNNN_00_00)')
     args = ap.parse_args()
 
     sys.path.insert(0, os.path.abspath(args.lumiose))
@@ -70,6 +71,8 @@ def main():
         if not m or (only and int(m.group(1)) not in only):
             continue
         for form in sorted(os.listdir(os.path.join(args.src, pm))):
+            if args.base_only and form != pm + '_00_00':
+                continue
             mdir = os.path.join(args.src, pm, form)
             trmdl = os.path.join(mdir, form + '.trmdl')
             if not os.path.isfile(trmdl):

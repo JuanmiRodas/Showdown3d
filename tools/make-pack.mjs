@@ -4,7 +4,10 @@
  * https://github.com/Pokemon-3D-api/assets for PERSONAL use on your own device.
  *
  *   node tools/make-pack.mjs --src <path to Pokemon-3D-api/assets checkout> --out showdown3d-pack.zip
- *        [--only-animated] [--no-shiny]
+ *        [--only-animated] [--no-shiny] [--sv <folder of GLBs from tools/trinity/convert_trinity.py>]
+ *
+ * With --sv, game-converted models (pmNNNN_00_00_normal.glb / _shiny.glb, base
+ * forms only for now) replace the Pokemon-3D-api model of the same species.
  *
  * The models depict characters owned by Nintendo / Creatures / GAME FREAK.
  * Do not publish the resulting zip (no public repos, releases or file hosts).
@@ -88,6 +91,28 @@ const stage = fs.mkdtempSync(path.join(path.dirname(out), '.pack-'));
 const manifest = { schema: 1, packId: 'pokemon-3d-api-personal', packVersion: new Date().toISOString().slice(0, 10), models: {} };
 const skipped = [];
 let bytes = 0;
+const svDir = arg('sv');
+if (svDir) {
+	for (const file of fs.readdirSync(svDir).filter(f => f.endsWith('.glb')).sort()) {
+		const m = /^pm(\d{4})_00_00_(normal|shiny)\.glb$/.exec(file);
+		if (!m) continue; // other forms: not mapped yet (kept from the base pack)
+		const base = baseOf(+m[1]);
+		if (!base) { skipped.push(`sv/${file}`); continue; }
+		const shiny = m[2] === 'shiny';
+		if (shiny && flag('no-shiny')) continue;
+		const buf = fs.readFileSync(path.join(svDir, file));
+		const key = base[0] + (shiny ? '-shiny' : '');
+		const rel = `models/sv/${file}`;
+		fs.mkdirSync(path.join(stage, 'models', 'sv'), { recursive: true });
+		fs.writeFileSync(path.join(stage, rel), buf);
+		manifest.models[key] = {
+			path: rel, sha256: crypto.createHash('sha256').update(buf).digest('hex'), bytes: buf.length, clips: glbClips(buf),
+			source: 'personal game files (Scarlet/Violet)', license: 'Pokémon IP — personal use only',
+		};
+		bytes += buf.length;
+	}
+	console.log(`sv: ${Object.keys(manifest.models).length} models from ${svDir}`);
+}
 for (const cat of fs.readdirSync(modelsDir).sort()) {
 	const dir = path.join(modelsDir, cat);
 	if (!fs.statSync(dir).isDirectory()) continue;
