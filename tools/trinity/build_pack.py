@@ -30,15 +30,16 @@ GAMES = [  # priority order
 ]
 GAME_LABEL = {'sv': 'Scarlet/Violet', 'za': 'Legends: Z-A', 'la': 'Legends: Arceus'}
 
+# Clip files are <stem>_<series><num:4>_<name>.tranm; the series digit is the animation set
+# (0 = on the ground, 1 = battle, 2 = flying/floating, …). Roles are matched by name within one set.
 ROLE_CLIPS = [
-    ('battlewait', ['10000_defaultwait01_loop', '00001_battlewait01_loop', '00000_defaultwait01_loop']),
-    ('attack', ['10400_attack01', '00400_attack01', '10410_attack02', '00410_attack02', '00420_attack03_start']),
-    ('rangeattack', ['10450_rangeattack01', '00450_rangeattack01', '00450_rangeattack01_start',
-                     '10460_rangeattack02_start', '00460_rangeattack02_start']),
-    ('damage', ['10500_damage01', '00500_damage01', '00500_damage01_start', '00501_damage02']),
-    ('down', ['10520_down01_start', '00520_down01_start']),
-    ('roar', ['10300_roar01', '00300_roar01']),
-    ('stepin', ['10140_stepin01_start', '00140_stepin01_start', '00145_stepout01_start', '00150_jumpup01_start']),
+    ('battlewait', ['battlewait01_loop', 'defaultwait01_loop']),
+    ('attack', ['attack01', 'attack02', 'attack03_start']),
+    ('rangeattack', ['rangeattack01', 'rangeattack01_start', 'rangeattack02_start']),
+    ('damage', ['damage01', 'damage01_start', 'damage02']),
+    ('down', ['down01_start']),
+    ('roar', ['roar01']),
+    ('stepin', ['stepin01_start', 'stepout01_start', 'jumpup01_start']),
 ]
 REGION = {11: 'Alola', 31: 'Galar', 41: 'Hisui', 51: 'Paldea'}
 MEMBER = re.compile(r'(?:^|/)pm(\d{4})/(pm\d{4}_(\d{2})_(\d{2}))/(.+)$')
@@ -168,19 +169,21 @@ def plan(idx, mapper, shiny=True):
 # ------------------------------------------------------------------ conversion
 
 def pick_clips(files, stem):
-    names = {}
+    series = {}
     for rel in files:
-        b = os.path.basename(rel)
-        m = re.match(re.escape(stem) + r'_(\d{5}_[a-z0-9_]+)\.tranm$', b, re.I)
+        m = re.match(re.escape(stem) + r'_(\d)\d{4}_([a-z0-9_]+)\.tranm$', os.path.basename(rel), re.I)
         if m:
-            names[m.group(1).lower()] = rel
-    out = []
-    for role, prefs in ROLE_CLIPS:
-        for p in prefs:
-            if p in names:
-                out.append((role, names[p]))
-                break
-    return out
+            series.setdefault(int(m.group(1)), {}).setdefault(m.group(2).lower(), rel)
+    best = []
+    for sid in sorted(series, key=lambda x: (x != 1, x)):  # battle set first on ties
+        names, out = series[sid], []
+        for role, prefs in ROLE_CLIPS:
+            hit = next((names[p] for p in prefs if p in names), None)
+            if hit:
+                out.append((role, hit))
+        if len(out) > len(best):
+            best = out
+    return best
 
 
 _ZIPS = {}
@@ -197,9 +200,12 @@ def _zip(path):
 def convert(zt, idx, game, folder, variants, work, texture_size):
     files = idx[game][folder]
     cached = {v: os.path.join(work, game, '%s_%s.glb' % (folder, v)) for v in variants}
-    if all(os.path.exists(p) for p in cached.values()):
-        return cached
     clips = pick_clips(files, folder)
+    if all(os.path.exists(p) for p in cached.values()):
+        if all(len(glb_clips(p)) >= len(clips) for p in cached.values()):
+            return cached
+        for p in cached.values():  # converted before a better clip set was found: redo
+            os.remove(p)
     anim_src = files
     if not clips:  # e.g. a gender variant without its own clips: borrow the default form's
         base = folder[:7] + '00_00'
