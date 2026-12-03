@@ -11,6 +11,7 @@ import { FxPlayer } from './effects/fx-player';
 import { effectForMove, OTHER_EFFECTS, type EffectSpec } from './effects/move-effects';
 import { QUALITY, type QualityName } from './quality';
 import { HudLayer } from './hud';
+import { ProceduralRig } from './procedural-rig';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -42,6 +43,8 @@ interface Actor {
 	sub: THREE.Object3D | null;
 	baseScale: number;
 	bob: number;
+	/** Bone-level procedural animation for rigged models without clips. */
+	rig: ProceduralRig | null;
 	/** Seconds until the next status particle puff. */
 	statusT: number;
 }
@@ -233,6 +236,7 @@ export class BattleRenderer implements SceneSink {
 			// throw-in: red flash, grow from a point
 			void this.fx.sphere(actor.holder.position.clone().setY(0.6), 0xff6666, 0.9, 0.35, 0.6);
 			await this.tween(0.45, k => actor.holder.scale.setScalar(actor.baseScale * easeOutBack(k)));
+			actor.rig?.play('entry');
 			if (!this.playRole(actor, 'entry', false)) void this.posed(actor, 0.4, k => { actor.pose.position.y = 0.45 * Math.sin(k * Math.PI); });
 			return;
 		}
@@ -252,6 +256,7 @@ export class BattleRenderer implements SceneSink {
 			a.view = { ...a.view, fainted: true, hp: 0 };
 			this.hud.update(a.view);
 			if (!instant) {
+				a.rig?.play('faint');
 				const dur = this.playRole(a, 'faint', true);
 				if (dur) await this.wait(Math.min(dur, 1.6) * 1000, false);
 				else { a.model.root.userData.posing = true; await this.tween(0.55, k => { a.pose.rotation.z = (Math.PI / 2.2) * easeInOut(k); a.pose.position.y = -0.1 * k; }); }
@@ -271,6 +276,7 @@ export class BattleRenderer implements SceneSink {
 				setEmissive(a.model.root, 0xffffff);
 				await this.wait(60, false);
 				this.playRole(a, 'damage', false);
+				a.rig?.play('hit');
 				await this.flinch(a);
 			} else if (c.t === 'heal') {
 				await this.fx.burst(this.center(a.view.slot).setY(0.3), 0x7dff7d, 30, 0.8, 0.8, 1);
@@ -407,6 +413,7 @@ export class BattleRenderer implements SceneSink {
 		this.shot(s1.pos, s1.look, true);
 		void this.fx.text(from.clone().add(new THREE.Vector3(0, 1.2, 0)), this.o.dex.moves.get(moveid).name, '#ffffff', 1.1);
 		const bodyDur = this.playRole(a, spec.bodyClip === 'status' ? 'roar' : spec.bodyClip, false);
+		a.rig?.play(spec.bodyClip === 'physical' ? 'attack' : 'special');
 		const isContact = ['contact', 'multiContact', 'bite', 'slash'].includes(spec.archetype);
 		if (isContact && tPos[0]) {
 			const hits = spec.archetype === 'multiContact' ? 3 : 1;
@@ -464,7 +471,7 @@ export class BattleRenderer implements SceneSink {
 		if (view.far) this.farSides.add(view.slot.slice(0, 2)); else this.farSides.delete(view.slot.slice(0, 2));
 		const opp = this.sideCenter(view.far ? 0 : 1);
 		holder.lookAt(opp.x, 0, opp.z);
-		const actor: Actor = { view, holder, pose, model, mixer: null, idle: null, sub: null, baseScale: view.dynamaxed ? 2.2 : 1, bob: Math.random() * 10, statusT: 0 };
+		const actor: Actor = { view, holder, pose, model, mixer: null, idle: null, sub: null, baseScale: view.dynamaxed ? 2.2 : 1, bob: Math.random() * 10, statusT: 0, rig: null };
 		holder.scale.setScalar(actor.baseScale);
 		if (model.clips.length && QUALITY[this.quality].skeletalAnimation) {
 			actor.mixer = new THREE.AnimationMixer(model.root);
@@ -474,6 +481,11 @@ export class BattleRenderer implements SceneSink {
 			const clip = idleName ? model.clips.find(c => c.name === idleName) : null;
 			if (clip) { actor.idle = actor.mixer.clipAction(clip); actor.idle.play(); }
 			else actor.mixer = null; // nothing loopable → procedural idle below
+		}
+		if (!actor.idle && QUALITY[this.quality].skeletalAnimation) {
+			holder.updateMatrixWorld(true);
+			actor.rig = ProceduralRig.from(model.root);
+			if (actor.rig) actor.rig.flier = (sp.types || []).includes('Flying') || /levitate/i.test(sp.abilities?.[0] || '');
 		}
 		this.scene.add(holder);
 		this.actors.set(view.slot, actor);
@@ -657,6 +669,7 @@ export class BattleRenderer implements SceneSink {
 		this.stage.update(rawDt, t / 1000);
 		for (const a of this.actors.values()) {
 			if (a.mixer) a.mixer.update(dt * this.speed);
+			a.rig?.update(t / 1000, dt * this.speed);
 			if (a.model.root.userData.posing) continue; // a one-shot procedural move owns the pose
 			// Procedural idle (on the pose group, so it stacks with lunges and clips):
 			// breathing squash-and-stretch, a slow weight shift and a small sway.

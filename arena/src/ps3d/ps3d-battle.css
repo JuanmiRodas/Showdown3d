@@ -67,9 +67,7 @@ html.ps3d-battle .ps3d-back {
   line-height: 1;
   text-decoration: none;
 }
-html.ps3d-battle .battle-layout {
-  padding-block-end: 52px;
-}
+
 
 /* ---- the field ---- */
 html.ps3d-battle .battle-field.is-3d {
@@ -262,4 +260,119 @@ html.ps3d-battle .battle-field.is-3d .combatant-nameplate {
 /* Without ⓘ buttons, move cards need no reserved corner. */
 html.ps3d-app .move-grid .move-choice {
   padding-block-end: 8px;
+}
+
+
+/* ================= v2 layout: one column — field, then controls ================= */
+html.ps3d-battle .battle-layout {
+  display: flex !important;
+  flex-direction: column;
+  block-size: calc(100dvh - 50px - env(safe-area-inset-bottom));
+  height: calc(100dvh - 50px - env(safe-area-inset-bottom));
+  padding: 0 !important;
+  margin: 0 !important;
+  gap: 0;
+}
+html.ps3d-battle .arena-main > *,
+html.ps3d-battle .arena-main {
+  padding: 0 !important;
+}
+html.ps3d-battle .battle-console .battle-stage {
+  display: flex !important;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow: hidden !important;
+  border: 0;
+  border-radius: 0;
+}
+html.ps3d-battle .battle-side:not(.is-open) {
+  display: none !important;
+}
+html.ps3d-battle .battle-field.is-3d,
+html.ps3d-battle .battle-field.is-3d.is-expanded {
+  flex: 0 0 auto;
+  block-size: clamp(240px, 47svh, 480px) !important;
+  height: clamp(240px, 47svh, 480px) !important;
+  min-block-size: 0 !important;
+  min-height: 0 !important;
+}
+html.ps3d-battle .decision-dock {
+  position: relative;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  border-radius: 0;
+}
+
+/* Singles cards: no column reserved for the hidden 2D sprite; pinned inside the field. */
+html.ps3d-battle .battle-field.is-3d .combatant[data-positions='1'] {
+  grid-template-columns: auto !important;
+  grid-template-areas: 'plate' !important;
+  inline-size: auto !important;
+  width: auto !important;
+  max-inline-size: calc(50% - 10px) !important;
+}
+html.ps3d-battle .battle-field.is-3d .combatant-far[data-positions='1'] {
+  inset: 34px auto auto 8px !important;
+}
+html.ps3d-battle .battle-field.is-3d .combatant-near[data-positions='1'] {
+  inset: auto 8px 36px auto !important;
+}
+html.ps3d-battle .battle-field.is-3d .combatant-nameplate {
+  inline-size: auto !important;
+  min-inline-size: min(170px, 44vw);
+  max-inline-size: 100%;
+}
+html.ps3d-battle .battle-field.is-3d .nameplate-row {
+  gap: 6px;
+}
+html.ps3d-battle .battle-field.is-3d .nameplate-tags {
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+/* Turn modifiers (Tera, Mega…) as a small pill on the heading line. */
+html.ps3d-battle .gimmick-row {
+  position: absolute;
+  inset: 6px 8px auto auto;
+  z-index: 2;
+}
+html.ps3d-battle .gimmick-toggle {
+  min-block-size: 28px !important;
+  padding: 2px 12px !important;
+  font-size: 12.5px !important;
+}
+html.ps3d-battle .decision-heading {
+  padding-inline-end: 120px;
+  min-block-size: 30px;
+}
+html.ps3d-battle .gimmick-hint {
+  display: none;
+}
+
+/* Bench: icon, one-line name, HP bar — all visible. */
+html.ps3d-battle .bench-slot {
+  display: grid !important;
+  grid-template-columns: 1fr !important;
+  justify-items: center;
+  align-content: center;
+  min-block-size: 58px;
+  min-height: 58px;
+  padding: 3px 2px 5px !important;
+  overflow: hidden;
+}
+html.ps3d-battle .bench-body {
+  inline-size: 100%;
+  min-inline-size: 0;
+  text-align: center;
+}
+html.ps3d-battle .bench-body > * {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+html.ps3d-battle .team-bench {
+  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
 }
