@@ -432,6 +432,7 @@ export function BattleField({
   perspective = null,
   roomKey = '',
   onPresented,
+  overlay,
 }: {
   battle: ArenaBattle;
   hardcore?: boolean;
@@ -441,6 +442,8 @@ export function BattleField({
   perspective?: string | null;
   roomKey?: string;
   onPresented?: (line: number) => void;
+  /** PS3D: extra layer drawn over the field (action toasts). */
+  overlay?: import('react').ReactNode;
 }) {
   const threeD = !!rawLog && has3D();
   if ((battle.gameType === 'triples' || isFourPlayerBattle(battle.gameType)) && battle.sides?.length) {
@@ -481,11 +484,12 @@ export function BattleField({
         <strong className="field-turn">Turn {battle.turn || '—'}</strong>
       </header>
 
-      {lastEvent?.label && (
+      {lastEvent?.label && !(threeD && overlay) && (
         <p className="field-announce" key={lastEvent.at} role="status">
           {lastEvent.label}
         </p>
       )}
+      {threeD && overlay}
 
       <SideConditions
         conditions={battle.opponentSideConditions}

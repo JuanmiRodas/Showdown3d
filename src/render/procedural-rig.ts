@@ -78,7 +78,9 @@ export class ProceduralRig {
 			rig.bones.push({ bone, rest: bone.quaternion.clone(), kind, side: sideOf(bone.name), depth, phase: (bone.id % 17) * 0.37 });
 		}
 		if (rig.bones.length < 2) return null;
-		rig.relaxBindPose(root);
+		// relaxBindPose() bent wings that are rigged as arms (Flamigo, Toucannon…) into crippled
+		// shapes; models are left in their authored pose and only animated gently.
+		void rig.relaxBindPose;
 		return rig;
 	}
 
@@ -134,7 +136,7 @@ export class ProceduralRig {
 		const f = this.fainted;
 		const breath = Math.sin(t * 2.1);
 		const look = Math.sin(t * 0.55) * 0.6 + Math.sin(t * 1.3) * 0.15;
-		const flap = this.flier ? 0.35 : 0.12;
+		const flap = this.flier ? 0.18 : 0.06;
 
 		for (const b of this.bones) {
 			let x = 0, y = 0, z = 0;
@@ -160,9 +162,8 @@ export class ProceduralRig {
 				x = (gk === 'attack' || gk === 'special' || gk === 'entry' ? g * 0.35 : 0) + Math.max(0, Math.sin(t * 0.9)) * 0.03;
 				break;
 			case 'arm':
-				z = (Math.sin(t * 1.8 + b.phase) * 0.05 + breath * 0.02) * (b.side || 1);
-				if (gk === 'attack') x -= g * 0.5; if (gk === 'special') z += g * 0.4 * (b.side || 1);
-				z -= f * 0.4 * (b.side || 1);
+				z = (Math.sin(t * 1.8 + b.phase) * 0.025 + breath * 0.01) * (b.side || 1);
+				if (gk === 'attack') x -= g * 0.25; if (gk === 'special') z += g * 0.2 * (b.side || 1);
 				break;
 			case 'leg':
 				x = breath * 0.01;
@@ -182,7 +183,7 @@ export class ProceduralRig {
 				// wings, fins, antennae, hair: flutter, travelling down the chain
 				z = wave(this.flier ? 6 : 2.4, 0.6) * flap * (b.side || 1);
 				x = wave(1.9, 0.5) * 0.04;
-				if (gk === 'special' || gk === 'attack') z += g * 0.3 * (b.side || 1);
+				if (gk === 'special' || gk === 'attack') z += g * 0.12 * (b.side || 1);
 				break;
 			case 'root':
 				if (gk === 'attack') x += g * 0.1;

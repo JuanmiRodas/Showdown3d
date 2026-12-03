@@ -32,6 +32,7 @@ import {
 import { BattleField } from '../components/battle-field';
 import { Link } from '@tanstack/react-router';
 import { has3D } from '../ps3d/battle-3d';
+import { ActionHistory, FieldToasts } from '../ps3d/action-feed';
 import { BattleInvitations } from '../components/battle-invitations';
 import { JoiningState } from '../components/joining-state';
 import { BattleTimerChip } from '../components/battle-timer';
@@ -613,6 +614,14 @@ export function BattleScreen() {
           perspective={battleRoom?.perspective ?? null}
           roomKey={battleRoom?.id ?? ''}
           onPresented={setPresentedLine}
+          overlay={
+            <FieldToasts
+              points={history}
+              rawLog={rawLog}
+              upTo={historyPoint ? historyPoint.line : presentedLine}
+              speed={speed}
+            />
+          }
           hardcore={hardcoreMode}
           lastEvent={
             historyPoint
@@ -878,6 +887,14 @@ export function BattleScreen() {
               </div>
             )}
           </div>
+          {has3D() && (
+            <ActionHistory
+              points={history}
+              rawLog={rawLog}
+              upTo={historyPoint ? historyPoint.line : presentedLine}
+              onOpenChat={trigger => openInspector('chat', trigger)}
+            />
+          )}
         </div>
       </div>
 
