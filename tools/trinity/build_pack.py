@@ -183,8 +183,22 @@ def pick_clips(files, stem):
     return out
 
 
+_ZIPS = {}
+
+
+def _zip(path):
+    # Opening a big archive re-reads its whole directory (20k-80k entries): keep them open.
+    z = _ZIPS.get(path)
+    if z is None:
+        z = _ZIPS[path] = zipfile.ZipFile(path)
+    return z
+
+
 def convert(zt, idx, game, folder, variants, work, texture_size):
     files = idx[game][folder]
+    cached = {v: os.path.join(work, game, '%s_%s.glb' % (folder, v)) for v in variants}
+    if all(os.path.exists(p) for p in cached.values()):
+        return cached
     clips = pick_clips(files, folder)
     anim_src = files
     if not clips:  # e.g. a gender variant without its own clips: borrow the default form's
@@ -197,7 +211,7 @@ def convert(zt, idx, game, folder, variants, work, texture_size):
             zp, member = src[rel]
             dst = os.path.join(tmp, rel)
             os.makedirs(os.path.dirname(dst), exist_ok=True)
-            with zipfile.ZipFile(zp) as z, z.open(member) as r, open(dst, 'wb') as w:
+            with _zip(zp).open(member) as r, open(dst, 'wb') as w:
                 shutil.copyfileobj(r, w)
             return dst
         for rel in files:
