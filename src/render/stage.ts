@@ -47,6 +47,8 @@ export class Stage {
 	sun!: THREE.DirectionalLight;
 	sunBase = 2.4;
 	env: EnvironmentName = 'meadow';
+	/** Per-frame animators for living scenery (clouds, water, ambient particles, grass sway). */
+	private animators: ((dt: number, t: number) => void)[] = [];
 
 	constructor(private scene: THREE.Scene, private shadows: boolean, private shadowMapSize: number,
 		private sideCenter: (s: 0 | 1) => THREE.Vector3) {
@@ -217,12 +219,128 @@ export class Stage {
 			break;
 		}
 		}
+		this.addAtmosphere(env, e, r, detail, add, std, ringPos);
 		this.group.traverse(o => { if ((o as THREE.Mesh).isMesh && o !== this.ground) { o.castShadow = false; o.receiveShadow = false; } });
+	}
+
+	update(dt: number, t: number) { for (const f of this.animators) f(dt, t); }
+
+	/** Distant mountains, clouds, grass, animated water and ambient particles. */
+	private addAtmosphere(env: EnvironmentName, e: EnvDef, r: () => number, detail: number,
+		add: (o: THREE.Object3D) => THREE.Object3D, std: (c: number, rough?: number) => THREE.MeshStandardMaterial,
+		ringPos: (a: number, b: number) => THREE.Vector3) {
+		const outdoor = env !== 'cave' && env !== 'stadium';
+		// Mountains on the horizon (fog turns them into soft silhouettes).
+		if (outdoor) {
+			const mcol = env === 'desert' ? 0xc49a62 : env === 'snow' ? 0xdfe8f2 : env === 'night' ? 0x1c2a40 : env === 'beach' ? 0x6f9a7a : 0x5f8a6a;
+			for (let i = 0; i < 14; i++) {
+				const th = Math.PI * (0.05 + 0.9 * (i / 13)) + (r() - 0.5) * 0.15; // behind the far side
+				const rad = 62 + r() * 12, h = 10 + r() * 16;
+				const m = new THREE.Mesh(new THREE.ConeGeometry(10 + r() * 10, h, 6), std(mcol));
+				m.position.set(Math.cos(th) * rad, h / 2 - 1, -Math.sin(th) * rad - 1);
+				add(m);
+				if (env === 'snow' || (env !== 'desert' && h > 20)) {
+					const cap = new THREE.Mesh(new THREE.ConeGeometry(3.2, 4, 6), std(0xffffff));
+					cap.position.set(m.position.x, h - 2.8, m.position.z); add(cap);
+				}
+			}
+			// Drifting clouds.
+			if (env !== 'night') {
+				const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: 0.92 });
+				const clouds: THREE.Group[] = [];
+				for (let i = 0; i < 9; i++) {
+					const c = new THREE.Group();
+					for (let k = 0; k < 4; k++) {
+						const puff = new THREE.Mesh(new THREE.SphereGeometry(2 + r() * 2, 10, 8), cloudMat);
+						puff.position.set(k * 2.6 - 4, r() * 1.2, r() * 1.5); puff.scale.y = 0.6; c.add(puff);
+					}
+					c.position.set(-70 + r() * 140, 22 + r() * 12, -40 - r() * 35);
+					add(c); clouds.push(c);
+				}
+				this.animators.push(dt => { for (const c of clouds) { c.position.x += dt * 1.2; if (c.position.x > 80) c.position.x = -80; } });
+			}
+		}
+		// Grass tufts that sway in the wind (one instanced mesh, cheap).
+		if (env === 'meadow' || env === 'night' || env === 'stadium') {
+			const n = Math.round(900 * detail);
+			const geo = new THREE.ConeGeometry(0.05, 0.42, 3);
+			geo.translate(0, 0.21, 0);
+			const mat = std(env === 'night' ? 0x2c5a3c : env === 'stadium' ? 0x4f8f40 : 0x5aa64a);
+			const grass = new THREE.InstancedMesh(geo, mat, n);
+			const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), sc = new THREE.Vector3();
+			const base: { p: THREE.Vector3; s: number; ph: number }[] = [];
+			for (let i = 0; i < n; i++) {
+				const th = r() * Math.PI * 2, rad = 3 + r() * 26;
+				pos.set(Math.cos(th) * rad, 0, Math.sin(th) * rad - 1);
+				// keep the platforms clear
+				const s0 = this.sideCenter(0), s1 = this.sideCenter(1);
+				if (pos.distanceTo(new THREE.Vector3(s0.x, 0, s0.z)) < 2.6 || pos.distanceTo(new THREE.Vector3(s1.x, 0, s1.z)) < 2.6) pos.y = -5;
+				base.push({ p: pos.clone(), s: 0.6 + r() * 0.9, ph: r() * 6 });
+			}
+			const sway = (t: number) => {
+				for (let i = 0; i < n; i++) {
+					const b = base[i];
+					q.setFromEuler(new THREE.Euler(Math.sin(t * 1.6 + b.ph + b.p.x * 0.2) * 0.18, b.ph, 0));
+					sc.setScalar(b.s);
+					grass.setMatrixAt(i, m4.compose(b.p, q, sc));
+				}
+				grass.instanceMatrix.needsUpdate = true;
+			};
+			sway(0);
+			add(grass);
+			let acc = 0;
+			this.animators.push((dt, t) => { acc += dt; if (acc > 1 / 20) { acc = 0; sway(t); } }); // 20 Hz is plenty
+		}
+		// Animated sea.
+		if (env === 'beach') {
+			const water = this.group.children.find(o => (o as THREE.Mesh).geometry instanceof THREE.PlaneGeometry) as THREE.Mesh | undefined;
+			if (water) {
+				const g = new THREE.PlaneGeometry(200, 80, 60, 24);
+				water.geometry.dispose(); water.geometry = g;
+				const p = g.attributes.position as THREE.BufferAttribute;
+				const base = Float32Array.from(p.array as Float32Array);
+				this.animators.push((_dt, t) => {
+					for (let i = 0; i < p.count; i++) {
+						const x = base[i * 3], y = base[i * 3 + 1];
+						p.setZ(i, Math.sin(x * 0.15 + t * 1.3) * 0.25 + Math.cos(y * 0.2 + t * 0.9) * 0.2);
+					}
+					p.needsUpdate = true; g.computeVertexNormals();
+				});
+				const foam = new THREE.Mesh(new THREE.PlaneGeometry(200, 1.2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 }));
+				foam.rotation.x = -Math.PI / 2; foam.position.set(0, 0.06, -12); add(foam);
+				this.animators.push((_dt, t) => { foam.position.z = -12 + Math.sin(t * 0.8) * 0.8; (foam.material as THREE.MeshBasicMaterial).opacity = 0.45 + Math.sin(t * 0.8) * 0.25; });
+			}
+		}
+		// Ambient particles: pollen, fireflies, dust, snowfall, cave motes.
+		const amb: Record<EnvironmentName, [number, number, number, number]> = { // colour, size, count, rise speed
+			meadow: [0xfff6c0, 0.06, 160, 0.15], night: [0xd8ff7a, 0.12, 120, 0.1], desert: [0xf0d8a8, 0.05, 220, 0.05],
+			snow: [0xffffff, 0.09, 500, -0.9], beach: [0xffffff, 0.05, 120, 0.08], cave: [0x9ad0ff, 0.07, 140, 0.06], stadium: [0xffffff, 0.04, 60, 0.1],
+		};
+		const [col, size, count0, rise] = amb[env];
+		const count = Math.round(count0 * detail);
+		const ppos = new Float32Array(count * 3), phase = new Float32Array(count);
+		for (let i = 0; i < count; i++) { ppos.set([(r() - 0.5) * 30, r() * 8, (r() - 0.5) * 24 - 1], i * 3); phase[i] = r() * 10; }
+		const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(ppos, 3));
+		const pm = new THREE.PointsMaterial({ color: col, size, transparent: true, opacity: env === 'night' ? 1 : 0.8, depthWrite: false,
+			blending: env === 'night' || env === 'cave' ? THREE.AdditiveBlending : THREE.NormalBlending });
+		const motes = new THREE.Points(pg, pm);
+		add(motes);
+		this.animators.push((dt, t) => {
+			const a = pg.attributes.position as THREE.BufferAttribute;
+			for (let i = 0; i < count; i++) {
+				let y = a.getY(i) + rise * dt;
+				if (y > 8) y = 0; if (y < 0) y = 8;
+				a.setXYZ(i, a.getX(i) + Math.sin(t * 0.5 + phase[i]) * 0.004, y, a.getZ(i) + Math.cos(t * 0.4 + phase[i]) * 0.004);
+			}
+			a.needsUpdate = true;
+			if (env === 'night') pm.opacity = 0.6 + Math.sin(t * 2) * 0.4;
+		});
 	}
 
 	setShadows(on: boolean) { this.shadows = on; if (this.sun) this.sun.castShadow = on; }
 
 	clear() {
+		this.animators = [];
 		this.group.traverse(o => {
 			const m = o as THREE.Mesh;
 			m.geometry?.dispose();

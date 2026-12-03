@@ -44,6 +44,10 @@ export function TooltipTrigger({
   const tipRef = useRef<HTMLDivElement>(null);
   const inspectionRef = useRef<HTMLDivElement>(null);
   const timer = useRef<number>(undefined);
+  // PS3D: touch long-press opens the details (replaces the separate ⓘ buttons);
+  // the tap that ends a long-press is swallowed so it doesn't also pick the move.
+  const press = useRef<{ timer?: number; x: number; y: number; fired: boolean }>({ x: 0, y: 0, fired: false });
+  const LONG_PRESS = 420;
 
   const show = () => {
     window.clearTimeout(timer.current);
@@ -97,6 +101,35 @@ export function TooltipTrigger({
         if (event.pointerType === 'mouse' && !pinned) show();
       }}
       onMouseLeave={hide}
+      onPointerDown={event => {
+        if (event.pointerType === 'mouse') return;
+        window.clearTimeout(press.current.timer);
+        press.current = {
+          x: event.clientX,
+          y: event.clientY,
+          fired: false,
+          timer: window.setTimeout(() => {
+            press.current.fired = true;
+            navigator.vibrate?.(12);
+            hide();
+            setPinned(true);
+          }, LONG_PRESS),
+        };
+      }}
+      onPointerMove={event => {
+        if (Math.hypot(event.clientX - press.current.x, event.clientY - press.current.y) > 10)
+          window.clearTimeout(press.current.timer);
+      }}
+      onPointerUp={() => window.clearTimeout(press.current.timer)}
+      onPointerCancel={() => window.clearTimeout(press.current.timer)}
+      onClickCapture={event => {
+        if (press.current.fired) {
+          event.preventDefault();
+          event.stopPropagation();
+          press.current.fired = false;
+        }
+      }}
+      onContextMenu={event => event.preventDefault()}
       onFocus={event => {
         if (!pinned && !(event.target instanceof HTMLElement && event.target.closest('.touch-inspect')))
           show();

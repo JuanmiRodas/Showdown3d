@@ -431,6 +431,7 @@ export function BattleField({
   rawLog,
   perspective = null,
   roomKey = '',
+  onPresented,
 }: {
   battle: ArenaBattle;
   hardcore?: boolean;
@@ -439,6 +440,7 @@ export function BattleField({
   rawLog?: readonly string[];
   perspective?: string | null;
   roomKey?: string;
+  onPresented?: (line: number) => void;
 }) {
   const threeD = !!rawLog && has3D();
   if ((battle.gameType === 'triples' || isFourPlayerBattle(battle.gameType)) && battle.sides?.length) {
@@ -462,7 +464,7 @@ export function BattleField({
 
   return (
     <div className={clsx('battle-field', threeD && 'is-3d')} aria-label="Battle field" data-weather={battle.weather || 'clear'}>
-      {threeD ? <Battle3D rawLog={rawLog!} perspective={perspective} roomKey={roomKey} /> : <div className="field-backdrop" aria-hidden />}
+      {threeD ? <Battle3D rawLog={rawLog!} perspective={perspective} roomKey={roomKey} onPresented={onPresented} /> : <div className="field-backdrop" aria-hidden />}
       <div className="field-vignette" aria-hidden />
 
       <header className="field-hud">

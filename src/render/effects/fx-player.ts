@@ -51,10 +51,13 @@ export class FxPlayer {
 	private mat(color: number, opacity = 1, additive?: boolean) {
 		// Additive blending makes dark colours (Dark/Ghost types) vanish; use normal blending for them.
 		if (additive === undefined) additive = new THREE.Color(color).getHSL({ h: 0, s: 0, l: 0 }).l > 0.35;
-		return new THREE.MeshBasicMaterial({
+		const m = new THREE.MeshBasicMaterial({
 			color, transparent: true, opacity, depthWrite: false,
 			blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
 		});
+		// Over-bright (HDR) colour on glowing effects: picked up by the bloom pass, clamped otherwise.
+		if (additive) m.color.multiplyScalar(2.2);
+		return m;
 	}
 
 	/** Burst of particles at a point. */

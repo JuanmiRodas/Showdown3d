@@ -1,0 +1,265 @@
+/*
+ * PS3D: battle-mode layout for the Android app (html.ps3d-battle is set while a
+ * battle screen is open and the 3D engine is present).
+ *  - no top bar / session tabs / app nav: the battle toolbar becomes one slim
+ *    bottom dock (back, title, timer, sound, log, chat)
+ *  - the 3D field takes the space; nameplates are compact and translucent
+ *  - compact move and switch buttons; details on long-press (no ⓘ buttons)
+ */
+
+html.ps3d-battle .topbar,
+html.ps3d-battle .session-tabs,
+html.ps3d-battle .primary-rail {
+  display: none !important;
+}
+
+html.ps3d-battle .arena-main {
+  padding-block-end: 0 !important;
+}
+
+/* ---- bottom dock (the room toolbar, moved) ---- */
+html.ps3d-battle .battle-stage-header {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-end: 0;
+  z-index: 40;
+  padding: 2px 6px max(2px, env(safe-area-inset-bottom));
+  background: var(--arena-surface, #151b2b);
+  border-block-start: 1px solid var(--arena-border, #2a3550);
+}
+html.ps3d-battle .battle-toolbar {
+  min-block-size: 44px;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+html.ps3d-battle .battle-toolbar .icon-button {
+  inline-size: 38px;
+  block-size: 38px;
+  min-block-size: 38px;
+}
+html.ps3d-battle .battle-room-title {
+  min-inline-size: 0;
+  flex: 1;
+}
+html.ps3d-battle .battle-room-title strong {
+  display: block;
+  overflow: hidden;
+  font-size: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+html.ps3d-battle .battle-room-title small {
+  font-size: 11px;
+}
+html.ps3d-battle .battle-state-dot {
+  display: none;
+}
+.ps3d-back {
+  display: none;
+}
+html.ps3d-battle .ps3d-back {
+  display: grid;
+  place-items: center;
+  font-size: 26px;
+  line-height: 1;
+  text-decoration: none;
+}
+html.ps3d-battle .battle-layout {
+  padding-block-end: 52px;
+}
+
+/* ---- the field ---- */
+html.ps3d-battle .battle-field.is-3d {
+  min-block-size: min(54svh, 480px) !important;
+  min-height: min(54svh, 480px) !important;
+  border-radius: 0;
+  margin-inline: 0;
+}
+html.ps3d-battle .battle-field.is-3d.is-expanded {
+  min-block-size: min(58svh, 540px) !important;
+  min-height: min(58svh, 540px) !important;
+}
+.battle-field.is-3d .combatant,
+.battle-field.is-3d .combatant-sprite {
+  pointer-events: none;
+}
+.battle-field.is-3d .combatant-nameplate,
+.battle-field.is-3d .battle-tooltip-trigger {
+  pointer-events: auto;
+}
+.battle-field.is-3d .field-vignette {
+  display: none;
+}
+.ps3d-layer {
+  pointer-events: auto;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+html.ps3d-battle .battle-field.is-3d .combatant {
+  inline-size: auto;
+  max-inline-size: 56%;
+}
+html.ps3d-battle .battle-field.is-3d .combatant-nameplate {
+  padding: 5px 8px !important;
+  gap: 2px !important;
+  border-radius: 10px;
+  background: rgb(10 14 24 / 0.58);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgb(255 255 255 / 0.12);
+  box-shadow: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+html.ps3d-battle .battle-field.is-3d .nameplate-name {
+  font-size: 13px;
+}
+html.ps3d-battle .battle-field.is-3d .nameplate-level,
+html.ps3d-battle .battle-field.is-3d .hp-readout {
+  font-size: 11px;
+}
+html.ps3d-battle .battle-field.is-3d .hp-track {
+  block-size: 5px;
+  min-block-size: 5px;
+}
+html.ps3d-battle .battle-field.is-3d .type-chip,
+html.ps3d-battle .battle-field.is-3d .status-chip,
+html.ps3d-battle .battle-field.is-3d .volatile-chip,
+html.ps3d-battle .battle-field.is-3d .boost-chip,
+html.ps3d-battle .battle-field.is-3d .tera-badge {
+  padding: 0 5px;
+  font-size: 9.5px;
+  line-height: 15px;
+  min-block-size: 0;
+}
+html.ps3d-battle .battle-field.is-3d .field-player,
+html.ps3d-battle .battle-field.is-3d .field-turn {
+  padding: 1px 7px;
+  font-size: 10.5px;
+  line-height: 15px;
+  background: rgb(10 14 24 / 0.5);
+}
+
+/* Long-press replaces the ⓘ buttons everywhere in the app. */
+html.ps3d-app .touch-inspect {
+  display: none !important;
+}
+html.ps3d-app .battle-tooltip-trigger {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+/* ---- decision area ---- */
+html.ps3d-battle .decision-dock {
+  max-block-size: none;
+  max-height: none;
+  padding: 6px 8px 8px;
+}
+html.ps3d-battle .decision-heading .eyebrow {
+  display: none;
+}
+html.ps3d-battle .decision-heading h2 {
+  margin: 0;
+  font-size: 15px;
+}
+html.ps3d-battle .decision-controls {
+  gap: 6px;
+  margin-block-start: 4px;
+}
+html.ps3d-battle .gimmick-row {
+  gap: 6px;
+  margin: 0;
+}
+html.ps3d-battle .gimmick-toggle {
+  min-block-size: 30px;
+  padding: 2px 12px;
+  font-size: 13px;
+}
+html.ps3d-battle .move-grid {
+  gap: 6px;
+}
+html.ps3d-battle .move-grid .move-choice,
+html.ps3d-battle .move-choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'head head'
+    'type pp';
+  align-items: center;
+  gap: 2px 6px;
+  min-block-size: 54px !important;
+  min-height: 54px !important;
+  padding: 6px 9px !important;
+}
+html.ps3d-battle .move-headline {
+  grid-area: head;
+  flex-wrap: nowrap;
+  min-inline-size: 0;
+}
+html.ps3d-battle .move-headline strong {
+  overflow: hidden;
+  font-size: 13.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+html.ps3d-battle .move-effect {
+  font-size: 10.5px;
+  padding: 0 5px;
+}
+html.ps3d-battle .move-type-badge {
+  grid-area: type;
+  justify-self: start;
+  padding: 0 6px;
+  font-size: 9.5px;
+  line-height: 15px;
+}
+html.ps3d-battle .move-meta {
+  display: none;
+}
+html.ps3d-battle .move-pp {
+  grid-area: pp;
+  font-size: 10.5px;
+}
+html.ps3d-battle .deck-label {
+  margin: 2px 0;
+  font-size: 10px;
+}
+html.ps3d-battle .team-bench {
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr)) !important;
+  gap: 5px;
+}
+html.ps3d-battle .bench-slot {
+  min-block-size: 46px;
+  min-height: 46px;
+  padding: 3px 4px;
+  gap: 1px;
+}
+html.ps3d-battle .bench-body {
+  font-size: 10.5px;
+}
+
+/* Singles: cards sit opposite their 3D Pokémon (foe model top-right → card top-left;
+   own model bottom-left → card bottom-right). The hidden 2D sprites take no space. */
+.battle-field.is-3d .combatant-sprite {
+  display: none !important;
+}
+html.ps3d-battle .battle-field.is-3d .combatant-far[data-positions='1'] {
+  inset-inline: 3% auto !important;
+  inset-block-start: 30px !important;
+}
+html.ps3d-battle .battle-field.is-3d .combatant-near[data-positions='1'] {
+  inset-inline: auto 3% !important;
+  inset-block-end: 32px !important;
+}
+html.ps3d-battle .battle-field.is-3d .combatant-nameplate {
+  inline-size: min(188px, 46vw);
+  min-inline-size: 0;
+}
+
+/* Without ⓘ buttons, move cards need no reserved corner. */
+html.ps3d-app .move-grid .move-choice {
+  padding-block-end: 8px;
+}

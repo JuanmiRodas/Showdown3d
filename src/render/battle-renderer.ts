@@ -11,6 +11,10 @@ import { FxPlayer } from './effects/fx-player';
 import { effectForMove, OTHER_EFFECTS, type EffectSpec } from './effects/move-effects';
 import { QUALITY, type QualityName } from './quality';
 import { HudLayer } from './hud';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Stage, type EnvironmentName } from './stage';
 
 export interface RendererOptions {
@@ -71,6 +75,13 @@ export class BattleRenderer implements SceneSink {
 	quality: QualityName;
 	speed: number;
 	cinematic: boolean;
+	/** Camera shot state: a cut snaps the camera; shots fall back to the home view after a pause. */
+	private snap = false;
+	private shotAt = 0;
+	private shotActive = false;
+	/** Hit-stop: animation time is frozen until this timestamp (ms). */
+	private freezeUntil = 0;
+	private composer: EffectComposer | null = null;
 	/** Bumped on reset/clear: work from an older battle state is dropped. */
 	private gen = 0;
 
@@ -89,6 +100,7 @@ export class BattleRenderer implements SceneSink {
 		this.fx.particleScale = q.particles;
 		this.fx.speed = this.speed;
 		this.hud = new HudLayer(o.hudRoot);
+		this.setupComposer();
 		this.stage = new Stage(this.scene, q.shadows, q.shadowMapSize, s => this.sideCenter(s));
 		this.stage.build('meadow', q.particles);
 		this.camera.position.copy(this.camHome);
@@ -105,8 +117,22 @@ export class BattleRenderer implements SceneSink {
 		this.renderer.shadowMap.enabled = p.shadows;
 		this.stage.setShadows(p.shadows);
 		this.fx.particleScale = p.particles;
+		this.setupComposer();
 		if (this.weatherKind) this.setWeather(this.weatherKind, true);
 	}
+	/** Bloom (glow) post-processing on High/Ultra: bright effect cores glow, the scene does not. */
+	private setupComposer() {
+		this.composer?.dispose();
+		this.composer = null;
+		if (!QUALITY[this.quality].bloom) return;
+		const c = new EffectComposer(this.renderer);
+		c.addPass(new RenderPass(this.scene, this.camera));
+		c.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.7, 0.45, 0.95));
+		c.addPass(new OutputPass());
+		this.composer = c;
+		this.resize();
+	}
+
 	setSpeed(s: number) { this.speed = s; this.fx.speed = s; }
 	setManifest(m: AssetManifest | null) { this.loader.setManifest(m); }
 
@@ -145,6 +171,22 @@ export class BattleRenderer implements SceneSink {
 	private heightOf(a: Actor) { return (a.model.root.userData.h ??= new THREE.Box3().setFromObject(a.model.root, true).getSize(new THREE.Vector3()).y || 1) * a.holder.scale.y; }
 
 	// ------------------------------------------------------------- SceneSink
+
+	/** Which Pokémon (if any) is under a screen point — for long-press info. */
+	pickSlot(clientX: number, clientY: number): { slot: SlotKey; name: string; speciesForme: string } | null {
+		const rect = this.o.canvas.getBoundingClientRect();
+		const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+		const ray = new THREE.Raycaster();
+		ray.setFromCamera(ndc, this.camera);
+		let best: { d: number; a: Actor } | null = null;
+		for (const a of this.actors.values()) {
+			// Generous hit area: the model's bounding box, slightly inflated (thin models are hard to tap).
+			const box = new THREE.Box3().setFromObject(a.holder).expandByScalar(0.25);
+			const hit = ray.ray.intersectBox(box, new THREE.Vector3());
+			if (hit) { const d = hit.distanceTo(ray.ray.origin); if (!best || d < best.d) best = { d, a }; }
+		}
+		return best ? { slot: best.a.view.slot, name: best.a.view.name, speciesForme: best.a.view.speciesForme } : null;
+	}
 
 	/** Removes every Pokémon, prop and weather; cancels animations still in flight. */
 	clear() {
@@ -226,6 +268,8 @@ export class BattleRenderer implements SceneSink {
 			this.hud.update(c.mon, !instant);
 			if (instant) return;
 			if (c.t === 'damage') {
+				setEmissive(a.model.root, 0xffffff);
+				await this.wait(60, false);
 				this.playRole(a, 'damage', false);
 				await this.flinch(a);
 			} else if (c.t === 'heal') {
@@ -262,7 +306,11 @@ export class BattleRenderer implements SceneSink {
 			const a = this.actors.get(c.slot);
 			const pos = this.center(c.slot).add(new THREE.Vector3(0, a ? this.heightOf(a) * 0.6 : 1, 0));
 			const col = c.kind === 'bad' ? '#ff6b6b' : c.kind === 'good' ? '#7dff7d' : '#ffffff';
-			if (/critical/i.test(c.text)) { this.fx.shake(0.25, 0.4); this.flash(0xffffff, 0.15); }
+			if (/critical/i.test(c.text)) {
+				this.fx.shake(0.3, 0.5); this.flash(0xffffff, 0.2); this.hitStop(220);
+				const at = this.actors.get(c.slot);
+				if (at) { const s = this.closeShot(c.slot, new THREE.Vector3(0, 1, 8), 2.6, 1.0, 1.0); this.shot(s.pos, s.look, false); }
+			}
 			if (/super.effective/i.test(c.text)) void this.fx.burst(this.center(c.slot), 0xffee66, 40, 1.4, 0.5);
 			void this.fx.text(pos, c.text, col);
 			await this.wait(250, false);
@@ -298,7 +346,7 @@ export class BattleRenderer implements SceneSink {
 		}
 		case 'sideCondition': this.setSideCondition(c.far ? 1 : 0, c.id, c.on); return;
 		case 'weather': this.setWeather(c.weather, instant); this.setTerrain(c.terrain); return;
-		case 'turn': this.camTarget.copy(this.camHome); this.lookTarget.copy(this.camLook); this.hud.turn(c.turn); return;
+		case 'turn': this.home(); this.hud.turn(c.turn); return;
 		case 'message': return;
 		case 'log': this.o.onLog?.(c.args, c.kwArgs); return;
 		case 'wait': return this.wait(c.ms, instant);
@@ -322,6 +370,30 @@ export class BattleRenderer implements SceneSink {
 		return map[id] || [0xffffff, 0xcccccc];
 	}
 
+	/** Point the camera: cut (instant) or glide. Ignored when the cinematic camera is off. */
+	private shot(pos: THREE.Vector3, look: THREE.Vector3, cut: boolean) {
+		if (!this.cinematic) return;
+		this.camTarget.copy(pos); this.lookTarget.copy(look);
+		this.snap = cut; this.shotActive = true; this.shotAt = performance.now();
+	}
+	private home() { this.camTarget.copy(this.camHome); this.lookTarget.copy(this.camLook); this.shotActive = false; }
+
+	/** A camera position near a Pokémon, on the side facing `towards`, looking at it. */
+	private closeShot(slot: SlotKey, towards: THREE.Vector3, dist = 3.4, side = 1.6, up = 1.3) {
+		const a = this.actors.get(slot);
+		const c = this.center(slot);
+		const h = a ? this.heightOf(a) : 1;
+		const dir = towards.clone().sub(c).setY(0).normalize();
+		const perp = new THREE.Vector3(-dir.z, 0, dir.x);
+		// keep the camera on the viewer's side of the field (positive z) so the HUD stays readable
+		if (perp.z < 0) perp.negate();
+		const k = Math.max(1, h / 1.2);
+		return { pos: c.clone().add(dir.multiplyScalar(dist * k)).add(perp.multiplyScalar(side * k)).add(new THREE.Vector3(0, up * k, 0)), look: c };
+	}
+
+	/** Freeze animation time briefly on impact — the "weight" of a hit. */
+	hitStop(ms = 70) { this.freezeUntil = performance.now() + ms / this.speed; }
+
 	private async playMove(moveid: string, attacker: SlotKey, targets: SlotKey[]) {
 		const a = this.actors.get(attacker);
 		if (!a) return;
@@ -329,13 +401,10 @@ export class BattleRenderer implements SceneSink {
 		const tPos = targets.filter(t => this.actors.has(t)).map(t => this.center(t));
 		const from = this.center(attacker).add(new THREE.Vector3(0, 0.2, 0));
 		const user = this.slotPosition(attacker);
-		if (this.cinematic && spec.bodyClip !== 'status') {
-			// Frame the attacker's side; big moves push in closer. Both Pokémon stay in shot.
-			const big = spec.intensity >= 1.2 || spec.charges || spec.shake;
-			const w = this.activeCount > 1 ? 1.25 : 1;
-			if (this.isFar(attacker)) { this.camTarget.set((big ? -1.8 : -0.8) * w, (big ? 2.6 : 3.0) * w, (big ? 7.4 : 8.6) * w); this.lookTarget.set(1.2, 1.0, -2.8); }
-			else { this.camTarget.set((big ? 3.4 : 2.4) * w, (big ? 2.4 : 2.9) * w, (big ? 7.2 : 8.6) * w); this.lookTarget.set(-0.4, 1.0, -0.8); }
-		}
+		// Shot 1: the attacker, from the side it is attacking towards.
+		const aim = tPos[0] || this.center(attacker === 'p1a' ? 'p2a' : 'p1a');
+		const s1 = this.closeShot(attacker, aim);
+		this.shot(s1.pos, s1.look, true);
 		void this.fx.text(from.clone().add(new THREE.Vector3(0, 1.2, 0)), this.o.dex.moves.get(moveid).name, '#ffffff', 1.1);
 		const bodyDur = this.playRole(a, spec.bodyClip === 'status' ? 'roar' : spec.bodyClip, false);
 		const isContact = ['contact', 'multiContact', 'bite', 'slash'].includes(spec.archetype);
@@ -352,11 +421,25 @@ export class BattleRenderer implements SceneSink {
 			await this.tween(0.25, k => a.holder.position.lerpVectors(dest, home, easeInOut(k)));
 		} else {
 			if (!bodyDur) void this.castMotion(a, spec.intensity >= 1.2);
-			await this.wait(Math.min(bodyDur || 0.3, 0.4) * 1000, false);
+			await this.wait(Math.min(bodyDur || 0.35, 0.45) * 1000, false);
+			// Shot 2: ranged moves — a wide side view that holds attacker and target together.
+			if (tPos[0] && spec.bodyClip !== 'status') {
+				const mid = from.clone().lerp(tPos[0], 0.5);
+				const dir = tPos[0].clone().sub(from).setY(0).normalize();
+				let perp = new THREE.Vector3(-dir.z, 0, dir.x); if (perp.z < 0) perp = perp.negate();
+				this.shot(mid.clone().add(perp.multiplyScalar(7.5)).add(new THREE.Vector3(0, 2.6, 0)), mid, true);
+			}
 			await this.fx.playArchetype(spec.archetype, spec, from, tPos, user);
 		}
+		// Shot 3: the impact, close on the (first) target; the damage step that follows plays here.
+		if (targets[0] && this.actors.has(targets[0]) && spec.bodyClip !== 'status' && targets[0] !== attacker) {
+			const s3 = this.closeShot(targets[0], from, 3.6, -1.4, 1.2);
+			this.shot(s3.pos, s3.look, true);
+			this.hitStop(spec.intensity >= 1.2 ? 110 : 70);
+		} else {
+			this.home();
+		}
 		if (spec.shake) this.fx.shake(0.15 * spec.intensity, 0.4);
-		this.camTarget.copy(this.camHome); this.lookTarget.copy(this.camLook);
 	}
 
 	// ---------------------------------------------------------------- actors
@@ -569,7 +652,9 @@ export class BattleRenderer implements SceneSink {
 		if (t - this.lastFrame < 1000 / cap - 1) return;
 		this.lastFrame = t;
 		this.timer.update(t);
-		const dt = Math.min(0.05, this.timer.getDelta());
+		const rawDt = Math.min(0.05, this.timer.getDelta());
+		const dt = performance.now() < this.freezeUntil ? 0 : rawDt;
+		this.stage.update(rawDt, t / 1000);
 		for (const a of this.actors.values()) {
 			if (a.mixer) a.mixer.update(dt * this.speed);
 			if (a.model.root.userData.posing) continue; // a one-shot procedural move owns the pose
@@ -597,11 +682,14 @@ export class BattleRenderer implements SceneSink {
 		const shake = this.fx.update(dt);
 		// Slow idle drift so the scene never feels frozen.
 		const tt = t / 1000;
-		const drift = new THREE.Vector3(Math.sin(tt * 0.16) * 0.7, Math.sin(tt * 0.11) * 0.25, Math.cos(tt * 0.13) * 0.5);
-		this.camera.position.lerp(this.camTarget.clone().add(drift), 1 - Math.pow(0.08, dt)).add(shake);
+		if (this.shotActive && performance.now() - this.shotAt > 1500 / this.speed) this.home();
+		const drift = this.shotActive ? new THREE.Vector3() : new THREE.Vector3(Math.sin(tt * 0.16) * 0.7, Math.sin(tt * 0.11) * 0.25, Math.cos(tt * 0.13) * 0.5);
+		if (this.snap) { this.camera.position.copy(this.camTarget); this.snap = false; }
+		else this.camera.position.lerp(this.camTarget.clone().add(drift), 1 - Math.pow(this.shotActive ? 0.02 : 0.08, rawDt));
+		this.camera.position.add(shake);
 		const look = new THREE.Vector3().copy(this.lookTarget);
 		this.camera.lookAt(look);
-		this.renderer.render(this.scene, this.camera);
+		if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
 	}
 
 	/** Persistent status visuals: burn embers, poison bubbles, paralysis sparks, sleep Zs, freeze tint. */
@@ -630,6 +718,7 @@ export class BattleRenderer implements SceneSink {
 		const c = this.o.canvas;
 		const w = c.clientWidth || c.parentElement?.clientWidth || 800, h = c.clientHeight || c.parentElement?.clientHeight || 450;
 		this.renderer.setSize(w, h, false);
+		this.composer?.setSize(w, h);
 		this.camera.aspect = w / h;
 		// Portrait: pull camera back so both sides fit.
 		const portrait = h > w;

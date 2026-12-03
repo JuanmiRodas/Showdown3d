@@ -30,6 +30,8 @@ import {
   isReviving,
 } from '../compat/battle-adapter';
 import { BattleField } from '../components/battle-field';
+import { Link } from '@tanstack/react-router';
+import { has3D } from '../ps3d/battle-3d';
 import { BattleInvitations } from '../components/battle-invitations';
 import { JoiningState } from '../components/joining-state';
 import { BattleTimerChip } from '../components/battle-timer';
@@ -159,8 +161,16 @@ export function BattleScreen() {
   const [speed, setSpeed] = useState(1);
   const [viewpointSteps, setViewpointSteps] = useState(0);
   const [narration, setNarration] = useState<readonly BattleHistoryPoint[]>([]);
+  // PS3D: raw-log line the 3D battlefield is currently animating (MAX = caught up).
+  const [presentedLine, setPresentedLine] = useState(Number.MAX_SAFE_INTEGER);
   const narratedThrough = useRef(-1);
   const rawLog = battleRoom?.rawLog;
+  // PS3D: battle-only layout (no top bars; compact controls; bigger 3D field).
+  useEffect(() => {
+    if (!has3D()) return;
+    document.documentElement.classList.add('ps3d-battle');
+    return () => document.documentElement.classList.remove('ps3d-battle');
+  }, []);
   const engine = battleRoom?.engine;
   useEffect(() => {
     if (!focusNextDecision.current) return;
@@ -238,6 +248,9 @@ export function BattleScreen() {
       <section className="battle-layout battle-console" aria-label={`Battle ${params.battleId}`}>
         <div className="battle-stage">
           <header className="battle-toolbar">
+            <Link to="/" className="icon-button ps3d-back" aria-label="Back to lobby">
+              ‹
+            </Link>
             <div className="battle-room-title">
               <span className="battle-state-dot" data-state="waiting" />
               <span>
@@ -262,7 +275,13 @@ export function BattleScreen() {
   const decision = getBattleDecision(battle.id);
   const historyPoint =
     historyCursor !== null ? history[Math.min(historyCursor, history.length - 1)] : undefined;
-  const fieldBattle = historyPoint?.battle || battle;
+  // PS3D: while the 3D scene is still animating earlier lines, show the HUD state
+  // as of the line being animated, so bars and labels change with the animation.
+  const presentedPoint =
+    !historyPoint && presentedLine !== Number.MAX_SAFE_INTEGER
+      ? [...history].reverse().find(point => point.line <= presentedLine)
+      : undefined;
+  const fieldBattle = historyPoint?.battle || presentedPoint?.battle || battle;
   let viewBattle = fieldBattle;
   for (let step = 0; step < viewpointSteps; step++) viewBattle = flipBattleView(viewBattle);
   const flipped = viewpointSteps % 2 === 1;
@@ -407,6 +426,9 @@ export function BattleScreen() {
       <div className="battle-stage">
         <div className="battle-stage-header">
           <header className="battle-toolbar">
+            <Link to="/" className="icon-button ps3d-back" aria-label="Back to lobby">
+              ‹
+            </Link>
             <div className="battle-room-title">
               <span
                 className="battle-state-dot"
@@ -590,6 +612,7 @@ export function BattleScreen() {
           rawLog={historyPoint ? rawLog?.slice(0, historyPoint.line + 1) : rawLog}
           perspective={battleRoom?.perspective ?? null}
           roomKey={battleRoom?.id ?? ''}
+          onPresented={setPresentedLine}
           hardcore={hardcoreMode}
           lastEvent={
             historyPoint
